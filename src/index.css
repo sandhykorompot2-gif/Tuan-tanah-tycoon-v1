@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #07143a;
+    color: #f8fafc;
+    font-family: var(--font-sans);
+  }
+}
+
+.hex-badge {
+  clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arcadeSlideInRight {
+  0% {
+    opacity: 0;
+    transform: translateX(64px) translateY(-6px) scale(0.92);
+    filter: brightness(1.25);
+  }
+  55% {
+    opacity: 1;
+    transform: translateX(-4px) translateY(0) scale(1.01);
+    filter: brightness(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes marketNotifNeonGlow {
+  0% {
+    box-shadow:
+      0 0 28px rgba(34, 211, 238, 0.72),
+      0 0 52px rgba(16, 185, 129, 0.42),
+      0 12px 28px rgba(2, 6, 23, 0.75);
+  }
+  100% {
+    box-shadow:
+      0 0 18px rgba(34, 211, 238, 0.44),
+      0 0 34px rgba(16, 185, 129, 0.2),
+      0 10px 26px rgba(2, 6, 23, 0.68);
+  }
+}
+
+@keyframes arcadeTimerDecay {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes neonBorderPulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(125, 211, 252, 0.25),
+      inset 0 -2px 0 rgba(2, 6, 23, 0.5),
+      0 0 14px rgba(34, 211, 238, 0.22),
+      0 10px 22px -6px rgba(2, 6, 23, 0.72);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(167, 243, 208, 0.35),
+      inset 0 -2px 0 rgba(2, 6, 23, 0.5),
+      0 0 22px rgba(56, 189, 248, 0.38),
+      0 12px 26px -6px rgba(2, 6, 23, 0.78);
+  }
+}
+
+@keyframes legendaryPulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 0.12;
+  }
+}
+
+@keyframes legendaryShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-arcade-slide-in {
+  animation: arcadeSlideInRight 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.market-notif-neon {
+  animation:
+    arcadeSlideInRight 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards,
+    marketNotifNeonGlow 1.1s ease-out forwards;
+}
+
+.animate-arcade-timer {
+  transform-origin: left center;
+  animation: arcadeTimerDecay 5s linear forwards;
+}
+
+.animate-legendary-pulse {
+  animation: legendaryPulse 2.1s ease-in-out infinite;
+}
+
+.animate-legendary-shimmer {
+  background-size: 220% 100%;
+  animation: legendaryShimmer 2.8s linear infinite;
+}
+
+.card-3d {
+  background: linear-gradient(165deg, rgba(22, 46, 114, 0.96) 0%, rgba(11, 27, 78, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -2px 0 rgba(2, 6, 23, 0.45),
+    0 0 12px rgba(34, 211, 238, 0.12),
+    0 10px 24px -6px rgba(2, 6, 23, 0.65);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.card-3d:hover {
+  border-color: rgba(34, 211, 238, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(2, 6, 23, 0.45),
+    0 0 20px rgba(34, 211, 238, 0.24),
+    0 12px 26px -6px rgba(2, 6, 23, 0.72);
+}
+
+.neon-card {
+  position: relative;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  animation: neonBorderPulse 3.2s ease-in-out infinite;
+}
+
+.neon-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(52, 211, 153, 0.65);
+}
+
+.card-3d-sub {
+  background: linear-gradient(165deg, rgba(26, 53, 128, 0.92) 0%, rgba(15, 36, 102, 0.96) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 0 rgba(2, 6, 23, 0.38),
+    0 6px 14px -4px rgba(2, 6, 23, 0.45);
+}
+
+.btn-3d {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 3px 0 rgba(2, 6, 23, 0.48),
+    0 0 12px rgba(34, 211, 238, 0.22),
+    0 6px 14px rgba(2, 6, 23, 0.35);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 180ms ease;
+}
+
+.btn-3d:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 3px 0 rgba(2, 6, 23, 0.5),
+    0 0 20px rgba(34, 211, 238, 0.45),
+    0 8px 18px rgba(2, 6, 23, 0.45);
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.98);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 1px 0 rgba(2, 6, 23, 0.5),
+    0 0 24px rgba(52, 211, 153, 0.65);
+}
+
+@keyframes markerPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.25);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.14);
+  }
+  85% {
+    transform: translateY(1px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-marker-pop {
+  animation: markerPopIn 420ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+@keyframes amenityUpgradeFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.85), inset 0 0 24px rgba(52, 211, 153, 0.55);
+    border-color: rgba(34, 211, 238, 0.95);
+    transform: scale(1.018);
+  }
+  45% {
+    box-shadow: 0 0 28px 4px rgba(251, 191, 36, 0.6), inset 0 0 18px rgba(34, 211, 238, 0.4);
+    border-color: rgba(251, 191, 36, 0.9);
+  }
+  100% {
+    box-shadow: none;
+    transform: scale(1);
+  }
+}
+
+.animate-amenity-flash {
+  animation: amenityUpgradeFlash 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-arcade-slide-in,
+  .animate-arcade-timer,
+  .animate-legendary-pulse,
+  .animate-legendary-shimmer,
+  .animate-marker-pop,
+  .animate-amenity-flash,
+  .neon-card {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Pulse Vector",
+  "description": "Fast-paced 2D vector-arena action arcade game with endless wave survival, telegraphed enemies, and mid-run tactical upgrades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

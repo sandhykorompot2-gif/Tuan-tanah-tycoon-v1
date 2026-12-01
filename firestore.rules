@@ -1,0 +1,189 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isSignedIn() &&
+        request.auth.uid == uid &&
+        request.auth.token.email_verified == true;
+    }
+
+    function hasExactPlayerDirectoryKeys(data) {
+      return data.keys().hasAll([
+          'uid', 'playerId', 'friendCode', 'name', 'nameLower',
+          'avatarId', 'frameId', 'netWorth', 'level', 'agentLevel',
+          'lat', 'lng', 'propertiesCount', 'totalRentCollected',
+          'isOnline', 'isPublic', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'playerId', 'friendCode', 'name', 'nameLower',
+          'avatarId', 'frameId', 'netWorth', 'level', 'agentLevel',
+          'lat', 'lng', 'propertiesCount', 'totalRentCollected',
+          'isOnline', 'isPublic', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidPlayerDirectory(data, uid) {
+      return hasExactPlayerDirectoryKeys(data) &&
+        data.uid is string && data.uid == uid &&
+        isValidId(data.playerId) &&
+        data.friendCode is string && data.friendCode.size() >= 3 && data.friendCode.size() <= 24 && data.friendCode.matches('^[A-Z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
+        data.nameLower is string && data.nameLower.size() >= 1 && data.nameLower.size() <= 32 &&
+        data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32 &&
+        data.frameId is string && data.frameId.size() >= 1 && data.frameId.size() <= 24 &&
+        (data.netWorth is int || data.netWorth is float) && data.netWorth >= 0 &&
+        (data.level is int || data.level is float) && data.level >= 1 &&
+        (data.agentLevel is int || data.agentLevel is float) && data.agentLevel >= 1 &&
+        (data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90 &&
+        (data.lng is int || data.lng is float) && data.lng >= -180 && data.lng <= 180 &&
+        (data.propertiesCount is int || data.propertiesCount is float) && data.propertiesCount >= 0 &&
+        (data.totalRentCollected is int || data.totalRentCollected is float) && data.totalRentCollected >= 0 &&
+        data.isOnline is bool &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactUserSaveKeys(data) {
+      return data.keys().hasAll([
+          'uid', 'playerId', 'friendCode', 'playerName', 'avatarId', 'frameId',
+          'cash', 'coins', 'diamonds', 'shareCards', 'lawyersCount', 'agentLevel',
+          'propertiesCount', 'totalRentCollected', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'playerId', 'friendCode', 'playerName', 'avatarId', 'frameId',
+          'cash', 'coins', 'diamonds', 'shareCards', 'lawyersCount', 'agentLevel',
+          'propertiesCount', 'totalRentCollected', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidUserSave(data, uid) {
+      return hasExactUserSaveKeys(data) &&
+        data.uid is string && data.uid == uid &&
+        isValidId(data.playerId) &&
+        data.friendCode is string && data.friendCode.size() >= 3 && data.friendCode.size() <= 24 && data.friendCode.matches('^[A-Z0-9\\-]+$') &&
+        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 32 &&
+        data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32 &&
+        data.frameId is string && data.frameId.size() >= 1 && data.frameId.size() <= 24 &&
+        (data.cash is int || data.cash is float) && data.cash >= 0 &&
+        (data.coins is int || data.coins is float) && data.coins >= 0 &&
+        (data.diamonds is int || data.diamonds is float) && data.diamonds >= 0 &&
+        (data.shareCards is int || data.shareCards is float) && data.shareCards >= 0 &&
+        (data.lawyersCount is int || data.lawyersCount is float) && data.lawyersCount >= 1 &&
+        (data.agentLevel is int || data.agentLevel is float) && data.agentLevel >= 1 &&
+        (data.propertiesCount is int || data.propertiesCount is float) && data.propertiesCount >= 0 &&
+        (data.totalRentCollected is int || data.totalRentCollected is float) && data.totalRentCollected >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /player_directory/{uid} {
+      allow get: if isValidId(uid) && (isSignedIn() || (resource != null && existing().isPublic == true));
+      allow list: if existing().isPublic == true;
+      allow create: if isValidId(uid) &&
+        isVerifiedOwner(uid) &&
+        isValidPlayerDirectory(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isVerifiedOwner(uid) &&
+        isValidPlayerDirectory(incoming(), uid) &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            hasExactPlayerDirectoryKeys(existing()) &&
+            'uid' in existing() && existing().uid == uid &&
+            'createdAt' in existing() && existing().createdAt is timestamp &&
+            incoming().uid == existing().uid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerId', 'friendCode', 'name', 'nameLower', 'avatarId', 'frameId',
+              'netWorth', 'level', 'agentLevel', 'lat', 'lng', 'propertiesCount',
+              'totalRentCollected', 'isOnline', 'isPublic', 'updatedAt'
+            ])
+          ) ||
+          (
+            (
+              !hasExactPlayerDirectoryKeys(existing()) ||
+              !('uid' in existing()) || existing().uid != uid ||
+              !('createdAt' in existing()) || !(existing().createdAt is timestamp)
+            ) &&
+            (
+              ('createdAt' in existing() && existing().createdAt is timestamp)
+                ? incoming().createdAt == existing().createdAt
+                : incoming().createdAt == request.time
+            )
+          )
+        );
+      allow delete: if isValidId(uid) && isVerifiedOwner(uid);
+    }
+
+    match /users/{uid}/private/{docId} {
+      allow get: if isValidId(uid) && docId == 'save' && isVerifiedOwner(uid);
+      allow create: if isValidId(uid) &&
+        docId == 'save' &&
+        isVerifiedOwner(uid) &&
+        isValidUserSave(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        docId == 'save' &&
+        isVerifiedOwner(uid) &&
+        isValidUserSave(incoming(), uid) &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            hasExactUserSaveKeys(existing()) &&
+            'uid' in existing() && existing().uid == uid &&
+            'createdAt' in existing() && existing().createdAt is timestamp &&
+            incoming().uid == existing().uid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerId', 'friendCode', 'playerName', 'avatarId', 'frameId',
+              'cash', 'coins', 'diamonds', 'shareCards', 'lawyersCount', 'agentLevel',
+              'propertiesCount', 'totalRentCollected', 'updatedAt'
+            ])
+          ) ||
+          (
+            (
+              !hasExactUserSaveKeys(existing()) ||
+              !('uid' in existing()) || existing().uid != uid ||
+              !('createdAt' in existing()) || !(existing().createdAt is timestamp)
+            ) &&
+            (
+              ('createdAt' in existing() && existing().createdAt is timestamp)
+                ? incoming().createdAt == existing().createdAt
+                : incoming().createdAt == request.time
+            )
+          )
+        );
+      allow delete: if isValidId(uid) && docId == 'save' && isVerifiedOwner(uid);
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection' && isSignedIn();
+    }
+  }
+}

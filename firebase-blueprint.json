@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "PlayerDirectoryEntry": {
+      "title": "PlayerDirectoryEntry",
+      "description": "Public, non-PII game profile for global leaderboard and friend search across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Client tycoon player ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendCode": {
+          "type": "string",
+          "description": "Short friend discovery code (e.g. TT-A1B2C3).",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Player display name.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "nameLower": {
+          "type": "string",
+          "description": "Lowercase player name for prefix/friend search.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "3D avatar catalog ID.",
+          "maxLength": 32
+        },
+        "frameId": {
+          "type": "string",
+          "description": "Equipped profile frame tier ID.",
+          "maxLength": 24
+        },
+        "netWorth": {
+          "type": "number",
+          "description": "Current player net worth."
+        },
+        "level": {
+          "type": "number",
+          "description": "Current tycoon level."
+        },
+        "agentLevel": {
+          "type": "number",
+          "description": "Current agent level."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Agent latitude."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Agent longitude."
+        },
+        "propertiesCount": {
+          "type": "number",
+          "description": "Owned properties count."
+        },
+        "totalRentCollected": {
+          "type": "number",
+          "description": "Cumulative rent collected."
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Online presence status."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Visibility in public friend search and leaderboard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "playerId",
+        "friendCode",
+        "name",
+        "nameLower",
+        "avatarId",
+        "frameId",
+        "netWorth",
+        "level",
+        "agentLevel",
+        "lat",
+        "lng",
+        "propertiesCount",
+        "totalRentCollected",
+        "isOnline",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateSave": {
+      "title": "UserPrivateSave",
+      "description": "Private cloud save state belonging strictly to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Local player ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendCode": {
+          "type": "string",
+          "description": "Short friend code.",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "frameId": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "cash": {
+          "type": "number"
+        },
+        "coins": {
+          "type": "number"
+        },
+        "diamonds": {
+          "type": "number"
+        },
+        "shareCards": {
+          "type": "number"
+        },
+        "lawyersCount": {
+          "type": "number"
+        },
+        "agentLevel": {
+          "type": "number"
+        },
+        "propertiesCount": {
+          "type": "number"
+        },
+        "totalRentCollected": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerId",
+        "friendCode",
+        "playerName",
+        "avatarId",
+        "frameId",
+        "cash",
+        "coins",
+        "diamonds",
+        "shareCards",
+        "lawyersCount",
+        "agentLevel",
+        "propertiesCount",
+        "totalRentCollected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConnectionHealth": {
+      "title": "ConnectionHealth",
+      "description": "Startup Firestore connection probe document.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/player_directory/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerDirectoryEntry" },
+      "description": "Public player directory enabling cross-device leaderboard and friend lookup by name or friend code."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateSave" },
+      "description": "Private player progress snapshot stored under owner UID."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionHealth" },
+      "description": "Read-only connection verification document."
+    }
+  }
+}
