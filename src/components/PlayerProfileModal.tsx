@@ -1,6 +1,9 @@
 import {
   Award,
   Building2,
+  ChevronDown,
+  ChevronUp,
+  Code2,
   Coins,
   Crown,
   Flame,
@@ -14,22 +17,36 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { getFrameById } from '../tycoon/avatars';
-import { AGENT_SKILLS_CATALOG, formatMoney, SKILLS_CATALOG, TOP_RANK_REWARDS } from '../tycoon/economy';
+import {
+  AGENT_SKILLS_CATALOG,
+  formatMoney,
+  getLeaderboardWealth,
+  SKILLS_CATALOG,
+  TOP_RANK_REWARDS,
+} from '../tycoon/economy';
 import { InspectablePlayerProfile } from '../tycoon/types';
 import { FramedAvatar } from './FramedAvatar';
 
 interface PlayerProfileModalProps {
   profile: InspectablePlayerProfile;
+  onGoToPortfolio?: () => void;
   onClose: () => void;
 }
 
-export function PlayerProfileModal({ profile, onClose }: PlayerProfileModalProps) {
+export function PlayerProfileModal({
+  profile,
+  onGoToPortfolio,
+  onClose,
+}: PlayerProfileModalProps) {
+  const [selectedPropIdx, setSelectedPropIdx] = useState<number | null>(null);
   const frameDef = getFrameById(profile.frameId);
   const rankPrize = profile.rank ? TOP_RANK_REWARDS.find((r) => r.rank === profile.rank) : undefined;
+  const propertyWealthValue = profile.propertyWealth ?? getLeaderboardWealth(profile);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[110] bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-md card-3d text-white rounded-t-[26px] sm:rounded-[26px] overflow-hidden max-h-[90vh] overflow-y-auto animate-sheet-up">
         <div className="bg-gradient-to-r from-[#122B78] via-[#1B3A94] to-[#0E215E] px-4 py-4 border-b border-cyan-400/25 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
@@ -38,12 +55,19 @@ export function PlayerProfileModal({ profile, onClose }: PlayerProfileModalProps
               frameId={profile.frameId}
               alt={profile.name}
               size="xl"
+              isDeveloper={profile.isDeveloper}
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h3 className="font-display text-sm sm:text-base font-extrabold text-white truncate">
                   {profile.name}
                 </h3>
+                {profile.isDeveloper && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[9px] font-extrabold shrink-0 shadow-[0_0_10px_rgba(34,211,238,0.55)]">
+                    <Code2 className="w-2.5 h-2.5" />
+                    <span>Developer</span>
+                  </span>
+                )}
                 {profile.isSelf && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[9px] font-extrabold shrink-0">
                     ANDA
@@ -139,23 +163,33 @@ export function PlayerProfileModal({ profile, onClose }: PlayerProfileModalProps
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums">
-            <div className="card-3d-sub rounded-xl p-2.5">
-              <div className="font-sans text-[10px] text-blue-200 flex items-center gap-1">
-                <Trophy className="w-3 h-3 text-amber-400" />
-                <span>Total Kekayaan</span>
+          <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+            <div className="card-3d-sub rounded-xl border-cyan-400/40 p-2.5">
+              <div className="font-sans text-[9.5px] text-cyan-200 flex items-center gap-1">
+                <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="truncate">Aset Properti</span>
               </div>
-              <div className="text-sm font-extrabold text-emerald-400 mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold text-cyan-300 mt-0.5 truncate">
+                {formatMoney(propertyWealthValue)}
+              </div>
+            </div>
+
+            <div className="card-3d-sub rounded-xl p-2.5">
+              <div className="font-sans text-[9.5px] text-blue-200 flex items-center gap-1">
+                <Wallet className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span className="truncate">Total Kekayaan</span>
+              </div>
+              <div className="text-xs sm:text-sm font-extrabold text-emerald-400 mt-0.5 truncate">
                 {formatMoney(profile.netWorth)}
               </div>
             </div>
 
             <div className="card-3d-sub rounded-xl p-2.5">
-              <div className="font-sans text-[10px] text-blue-200 flex items-center gap-1">
-                <Building2 className="w-3 h-3 text-cyan-400" />
-                <span>Total Sewa Terkumpul</span>
+              <div className="font-sans text-[9.5px] text-blue-200 flex items-center gap-1">
+                <Building2 className="w-3 h-3 text-amber-300 shrink-0" />
+                <span className="truncate">Total Sewa</span>
               </div>
-              <div className="text-sm font-extrabold text-white mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold text-white mt-0.5 truncate">
                 {formatMoney(profile.totalRentCollected)}
               </div>
             </div>
@@ -275,7 +309,9 @@ export function PlayerProfileModal({ profile, onClose }: PlayerProfileModalProps
                 <User className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Daftar Properti Dimiliki</span>
               </span>
-              <span className="font-mono">{profile.propertiesSummary.length} Lokasi</span>
+              <span className="font-mono text-[10px]">
+                {profile.propertiesSummary.length} Lokasi · Klik untuk detail
+              </span>
             </div>
 
             {profile.propertiesSummary.length === 0 ? (
@@ -283,28 +319,107 @@ export function PlayerProfileModal({ profile, onClose }: PlayerProfileModalProps
                 Belum memiliki properti pada musim aktif saat ini.
               </div>
             ) : (
-              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                {profile.propertiesSummary.map((prop, idx) => (
-                  <div
-                    key={`${prop.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 text-[11px] bg-[#0D1E54] rounded-lg px-2.5 py-1.5 border border-blue-400/20"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-white truncate flex items-center gap-1">
-                        {(prop.isRare || prop.isLegendary) && (
-                          <Gem className="w-3 h-3 text-fuchsia-400 shrink-0" />
-                        )}
-                        <span className="truncate">{prop.name}</span>
-                      </div>
-                      <div className="text-[9px] text-blue-200">
-                        {prop.category} · {prop.percent.toFixed(1)}% Saham
-                      </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {profile.propertiesSummary.map((prop, idx) => {
+                  const isExpanded = selectedPropIdx === idx;
+                  const baseVal =
+                    prop.valuation ??
+                    (prop.percent > 0 ? Math.round((prop.value * 100) / prop.percent) : prop.value);
+                  const rarityLabel = prop.isLegendary
+                    ? 'Ikon Bintang 5'
+                    : prop.isRare
+                      ? 'Langka'
+                      : 'Reguler';
+
+                  return (
+                    <div
+                      key={`${prop.name}-${idx}`}
+                      className={`rounded-lg border transition-colors ${
+                        isExpanded
+                          ? 'bg-[#102563] border-cyan-400/60'
+                          : 'bg-[#0D1E54] border-blue-400/20 hover:border-cyan-400/45'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPropIdx(isExpanded ? null : idx)}
+                        className="w-full text-left flex items-center justify-between gap-2 text-[11px] px-2.5 py-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate flex items-center gap-1">
+                            {(prop.isRare || prop.isLegendary) && (
+                              <Gem className="w-3 h-3 text-fuchsia-400 shrink-0" />
+                            )}
+                            <span className="truncate">{prop.name}</span>
+                          </div>
+                          <div className="text-[9px] text-blue-200">
+                            {prop.category} · {prop.percent.toFixed(1)}% Saham
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                            {formatMoney(prop.value)}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-cyan-300" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-blue-300/70" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-cyan-400/25 space-y-2 text-[10px]">
+                          <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums">
+                            <div className="rounded bg-[#08153E] px-2 py-1 border border-blue-400/20">
+                              <div className="font-sans text-[8.5px] text-blue-200">Valuasi Properti</div>
+                              <div className="font-bold text-white">{formatMoney(baseVal)}</div>
+                            </div>
+                            <div className="rounded bg-[#08153E] px-2 py-1 border border-blue-400/20">
+                              <div className="font-sans text-[8.5px] text-blue-200">Saham Dimiliki</div>
+                              <div className="font-bold text-cyan-300">
+                                {prop.percent.toFixed(1)}% ({formatMoney(prop.value)})
+                              </div>
+                            </div>
+                            <div className="rounded bg-[#08153E] px-2 py-1 border border-blue-400/20">
+                              <div className="font-sans text-[8.5px] text-blue-200">Tingkat Kelangkaan</div>
+                              <div
+                                className={`font-sans font-bold ${
+                                  prop.isLegendary
+                                    ? 'text-amber-300'
+                                    : prop.isRare
+                                      ? 'text-fuchsia-300'
+                                      : 'text-emerald-300'
+                                }`}
+                              >
+                                {rarityLabel}
+                              </div>
+                            </div>
+                            <div className="rounded bg-[#08153E] px-2 py-1 border border-blue-400/20">
+                              <div className="font-sans text-[8.5px] text-blue-200">Kunjungan / Hari</div>
+                              <div className="font-bold text-amber-200">
+                                {prop.dailyCheckins ?? Math.max(12, Math.round(prop.percent * 2.5))}/hr
+                              </div>
+                            </div>
+                          </div>
+
+                          {profile.isSelf && onGoToPortfolio && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onGoToPortfolio();
+                              }}
+                              className="btn-3d w-full min-h-[34px] rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-display text-[10px] font-extrabold cursor-pointer"
+                            >
+                              Kelola Properti di Portofolio
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="font-mono font-bold text-emerald-400 shrink-0 tabular-nums">
-                      {formatMoney(prop.value)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

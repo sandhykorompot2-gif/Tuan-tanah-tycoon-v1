@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Clock,
   Cloud,
+  Code2,
   Copy,
   Crown,
   LocateFixed,
@@ -16,9 +17,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeLevelProgress,
   computeNetWorth,
+  computePropertyWealth,
   deriveFriendCode,
   formatMoney,
+  getLeaderboardWealth,
   getPropertyStakeValue,
+  isDeveloperEmail,
   TOP_RANK_REWARDS,
 } from '../tycoon/economy';
 import {
@@ -35,8 +39,13 @@ interface RankLeaderboardViewProps {
   totalPlayersCount?: number;
   seasonNumber: number;
   seasonEndsAt: number;
-  firebaseUser?: { uid: string; email?: string | null; displayName?: string | null } | null;
-  onSignInGoogle?: () => void;
+  firebaseUser?: {
+    uid: string;
+    email?: string | null;
+    displayName?: string | null;
+    emailVerified?: boolean;
+  } | null;
+  onOpenAuthModal?: () => void;
   onSearchGlobalPlayers?: (query: string) => Promise<OnlinePlayerInfo[]>;
   onInspectPlayer: (profile: InspectablePlayerProfile) => void;
 }
@@ -48,7 +57,7 @@ export function RankLeaderboardView({
   seasonNumber,
   seasonEndsAt,
   firebaseUser,
-  onSignInGoogle,
+  onOpenAuthModal,
   onSearchGlobalPlayers,
   onInspectPlayer,
 }: RankLeaderboardViewProps) {
@@ -105,6 +114,8 @@ export function RankLeaderboardView({
   };
 
   const playerNetWorth = computeNetWorth(state);
+  const playerPropertyWealth = computePropertyWealth(state);
+  const selfIsDeveloper = isDeveloperEmail(firebaseUser?.email);
   const { level: playerLevel } = computeLevelProgress(playerNetWorth);
   const remainSec = Math.max(0, Math.floor((seasonEndsAt - nowMs) / 1000));
   const resetMin = Math.floor(remainSec / 60);
@@ -112,9 +123,11 @@ export function RankLeaderboardView({
 
   const sortedSelfProps = [...state.properties]
     .map((p) => ({
+      placeId: p.placeId,
       name: p.name,
       category: p.category,
       percent: p.ownedPercent,
+      valuation: p.baseValuation,
       value: getPropertyStakeValue(p),
       isRare: p.isRare,
       isLegendary: p.isLegendary,
@@ -136,9 +149,11 @@ export function RankLeaderboardView({
     frameId: state.frameId,
     isSelf: true,
     isOnline: state.onlineMode,
+    isDeveloper: selfIsDeveloper,
     level: playerLevel,
     agentLevel: state.agentLevel,
     netWorth: playerNetWorth,
+    propertyWealth: playerPropertyWealth,
     cash: state.cash,
     coins: state.coins,
     diamonds: state.diamonds,
@@ -163,9 +178,11 @@ export function RankLeaderboardView({
     avatarId: string;
     frameId?: FrameId;
     netWorth: number;
+    propertyWealth: number;
     level: number;
     isPlayer: boolean;
     isBot?: boolean;
+    isDeveloper?: boolean;
     profile: InspectablePlayerProfile;
   };
 
@@ -178,6 +195,7 @@ export function RankLeaderboardView({
         (Boolean(firebaseUser?.uid) && p.firebaseUid === firebaseUser?.uid);
       if (isSelf) return;
       const key = p.firebaseUid || p.id;
+      const propWealth = getLeaderboardWealth(p);
       const row: LeaderboardRow = {
         id: p.id,
         friendCode: p.friendCode || deriveFriendCode(p.id),
@@ -185,9 +203,11 @@ export function RankLeaderboardView({
         avatarId: p.avatarId,
         frameId: p.frameId,
         netWorth: p.netWorth,
+        propertyWealth: propWealth,
         level: p.level,
         isPlayer: false,
         isBot: p.isBot,
+        isDeveloper: p.isDeveloper,
         profile: {
           id: p.id,
           friendCode: p.friendCode || deriveFriendCode(p.id),
@@ -197,16 +217,18 @@ export function RankLeaderboardView({
           isSelf: false,
           isOnline: true,
           isBot: p.isBot,
+          isDeveloper: p.isDeveloper,
           level: p.level,
           agentLevel: p.agentLevel || 1,
           netWorth: p.netWorth,
+          propertyWealth: propWealth,
           propertiesCount: p.propertiesCount ?? p.propertiesSummary?.length ?? 0,
           totalRentCollected: p.totalRentCollected ?? Math.round(p.netWorth * 0.14),
           propertiesSummary: p.propertiesSummary ?? [],
         },
       };
       const prev = byKey.get(key);
-      if (!prev || (!row.isBot && prev.isBot) || row.netWorth > prev.netWorth) {
+      if (!prev || (!row.isBot && prev.isBot) || row.propertyWealth > prev.propertyWealth) {
         byKey.set(key, row);
       }
     };
@@ -218,12 +240,14 @@ export function RankLeaderboardView({
 
     if (!state.onlineMode && onlinePlayers.length === 0) {
       state.localRivals.forEach((r) => {
+        const propWealth = getLeaderboardWealth(r);
         byKey.set(r.id, {
           id: r.id,
           name: r.name,
           avatarId: r.avatarId,
           frameId: r.frameId,
           netWorth: r.netWorth,
+          propertyWealth: propWealth,
           level: r.level,
           isPlayer: false,
           isBot: true,
@@ -238,6 +262,7 @@ export function RankLeaderboardView({
             level: r.level,
             agentLevel: r.agentLevel ?? 1,
             netWorth: r.netWorth,
+            propertyWealth: propWealth,
             propertiesCount: r.propertiesCount ?? r.propertiesSummary?.length ?? 0,
             totalRentCollected: r.totalRentCollected ?? Math.round(r.netWorth * 0.12),
             propertiesSummary: r.propertiesSummary ?? [],
@@ -253,13 +278,15 @@ export function RankLeaderboardView({
       avatarId: state.avatarId,
       frameId: state.frameId,
       netWorth: playerNetWorth,
+      propertyWealth: playerPropertyWealth,
       level: playerLevel,
       isPlayer: true,
       isBot: false,
+      isDeveloper: selfIsDeveloper,
       profile: selfProfile,
     });
 
-    return Array.from(byKey.values()).sort((a, b) => b.netWorth - a.netWorth);
+    return Array.from(byKey.values()).sort((a, b) => b.propertyWealth - a.propertyWealth);
   }, [
     onlinePlayers,
     remoteMatches,
@@ -270,9 +297,11 @@ export function RankLeaderboardView({
     state.avatarId,
     state.frameId,
     playerNetWorth,
+    playerPropertyWealth,
     playerLevel,
     myFriendCode,
     firebaseUser?.uid,
+    selfIsDeveloper,
     selfProfile,
   ]);
 
@@ -289,6 +318,16 @@ export function RankLeaderboardView({
       list = list.filter((r) => !r.isBot);
     }
     if (needle) {
+      if (needle.includes('@') && remoteMatches.length > 0) {
+        const remoteIds = new Set(remoteMatches.map((m) => m.firebaseUid || m.id));
+        return list.filter(
+          (r) =>
+            remoteIds.has(r.id) ||
+            r.name.toLowerCase().includes(needle) ||
+            r.id.toLowerCase().includes(needle) ||
+            (r.friendCode && r.friendCode.toLowerCase().includes(needle))
+        );
+      }
       list = list.filter(
         (r) =>
           r.name.toLowerCase().includes(needle) ||
@@ -300,12 +339,11 @@ export function RankLeaderboardView({
     if (filterTab === 'humans') {
       return list;
     }
-    // Tanpa pencarian: tampilkan Top 100 + pastikan seluruh pemain asli tetap terlihat
     const top100 = list.slice(0, 100);
     const topIds = new Set(top100.map((r) => r.id));
     const extraHumans = list.filter((r) => !r.isBot && !topIds.has(r.id));
     return [...top100, ...extraHumans];
-  }, [allCombinedRows, filterTab, searchQuery]);
+  }, [allCombinedRows, filterTab, searchQuery, remoteMatches]);
 
   const playerRank = rankedMap.get(state.playerId) || 1;
   const displayedTotal = Math.max(allCombinedRows.length, totalPlayersCount ?? allCombinedRows.length);
@@ -325,7 +363,7 @@ export function RankLeaderboardView({
               <span>Peringkat Global & Cari Teman · Musim #{seasonNumber}</span>
             </h2>
             <p className="text-[10px] text-blue-200 mt-0.5">
-              Hadiah Rank 1, 2, & 3 dibagikan tiap 15 menit tanpa menghapus aset propertimu.
+              Peringkat dihitung berdasarkan Total Kekayaan Properti yang dibeli. Hadiah Rank 1–3 tiap 15 menit.
             </p>
           </div>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#162C6E] border border-cyan-400/40 text-white font-mono text-[11px] font-bold tabular-nums shrink-0">
@@ -356,18 +394,20 @@ export function RankLeaderboardView({
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/45 text-[10px] font-bold text-emerald-200">
               <Cloud className="w-3.5 h-3.5 text-emerald-400" />
               <span className="truncate max-w-[180px]">
-                Tersinkron ({firebaseUser.displayName || firebaseUser.email || 'Google'})
+                {firebaseUser.emailVerified
+                  ? `Tersinkron (${firebaseUser.email || firebaseUser.displayName || 'Akun'})`
+                  : 'Menunggu Verifikasi Email'}
               </span>
             </div>
           ) : (
-            onSignInGoogle && (
+            onOpenAuthModal && (
               <button
                 type="button"
-                onClick={onSignInGoogle}
+                onClick={onOpenAuthModal}
                 className="btn-3d inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[10px] font-extrabold hover:brightness-105 cursor-pointer"
               >
                 <LogIn className="w-3 h-3" />
-                <span>Masuk Google agar Ditemukan Teman</span>
+                <span>Masuk Email / Google</span>
               </button>
             )
           )}
@@ -381,7 +421,7 @@ export function RankLeaderboardView({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari teman (Nama, Kode TT-..., atau ID Pemain)..."
+              placeholder="Cari teman (Email asli, Nama, atau Kode TT-...)..."
               className="w-full pl-8 pr-8 py-2 rounded-xl bg-[#0A1845] border border-blue-400/35 text-xs text-white placeholder:text-blue-200/60 focus:outline-none focus:border-cyan-400"
             />
             {searchQuery && (
@@ -484,12 +524,15 @@ export function RankLeaderboardView({
                     >
                       {rankNum <= 3 ? <Crown className="w-3.5 h-3.5" /> : `#${rankNum}`}
                     </span>
-                    <FramedAvatar
-                      avatarId={row.avatarId}
-                      frameId={row.frameId}
-                      alt={row.name}
-                      size="xs"
-                    />
+                    <div className="my-1 shrink-0">
+                      <FramedAvatar
+                        avatarId={row.avatarId}
+                        frameId={row.frameId}
+                        alt={row.name}
+                        size="xs"
+                        isDeveloper={row.isDeveloper}
+                      />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1 flex-wrap">
                         <span
@@ -499,6 +542,12 @@ export function RankLeaderboardView({
                         >
                           {row.name}
                         </span>
+                        {row.isDeveloper && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[8px] font-extrabold shrink-0">
+                            <Code2 className="w-2.5 h-2.5" />
+                            <span>Developer</span>
+                          </span>
+                        )}
                         {!row.isBot && !row.isPlayer && (
                           <span className="px-1.5 py-0.2 rounded bg-cyan-400/20 border border-cyan-400/45 text-[8px] font-extrabold text-cyan-200 shrink-0">
                             Pemain Asli
@@ -517,9 +566,12 @@ export function RankLeaderboardView({
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="font-mono text-xs font-bold text-emerald-400 tabular-nums">
-                      {formatMoney(row.netWorth)}
-                    </span>
+                    <div className="text-right">
+                      <div className="font-mono text-xs font-bold text-emerald-400 tabular-nums">
+                        {formatMoney(row.propertyWealth)}
+                      </div>
+                      <div className="text-[8px] text-cyan-200/75 font-semibold">Aset Properti</div>
+                    </div>
                     <ChevronRight className="w-3.5 h-3.5 text-blue-300/60" />
                   </div>
                 </button>

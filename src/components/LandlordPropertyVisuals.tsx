@@ -363,7 +363,7 @@ export function HexPropertyBadge({
         </div>
       )}
 
-      <div className="relative z-[2]">
+      <div className="relative z-[2] prop-3d-hex">
         <div
           className={`${dims} hex-badge p-[2px] flex items-center justify-center ${
             justUpgraded
@@ -463,7 +463,7 @@ export function PropertyHeroArt({
 
   return (
     <div
-      className={`relative h-36 w-full overflow-hidden flex items-start justify-between transition-colors duration-500 ${
+      className={`prop-3d-hero relative h-36 w-full overflow-hidden flex items-start justify-between transition-colors duration-500 ${
         justUpgraded
           ? 'bg-gradient-to-b from-amber-800/95 via-[#1C388C] to-[#0B1E59]'
           : tier >= 5 || isLegendary

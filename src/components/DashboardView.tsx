@@ -44,6 +44,7 @@ import {
   getPropertyStakeValue,
   getStreakRewardForDay,
   getWeatherModifiers,
+  isVipActive,
   TYCOON_TASKS,
 } from '../tycoon/economy';
 import {
@@ -118,7 +119,8 @@ export function DashboardView({
           state.skills,
           state.agentSkills,
           weatherInfo.rentMultiplier,
-          setBonus.bonusMultiplier
+          setBonus.bonusMultiplier,
+          isVipActive(state)
         ),
       0
     );
@@ -482,24 +484,45 @@ export function DashboardView({
         </div>
       </section>
 
-      {/* Target Harian (Tantangan Spesifik Berhadiah Berlian) */}
+      {/* Target Harian (Tantangan Spesifik Berhadiah Berlian · 24 Jam) */}
       <section className="card-3d rounded-2xl border-cyan-400/40 p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="font-display text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
               <Target className="w-4 h-4 text-cyan-400" />
               <span>Target Harian (Bonus Berlian)</span>
             </h2>
             <p className="text-[10px] text-blue-200 mt-0.5">
-              Selesaikan tantangan harian sebelum ganti hari untuk mengumpulkan Berlian tambahan.
+              Selesaikan tantangan dalam 24 jam (termasuk Total Saham) untuk bonus Berlian harian.
             </p>
           </div>
-          <span className="font-mono text-[10px] text-fuchsia-300 font-bold shrink-0">
-            {(state.claimedDailyTargetIds ?? []).length}/{DAILY_TARGETS_CATALOG.length} Selesai
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {(() => {
+              const nowD = new Date(nowMs);
+              const nextMidnight = new Date(
+                nowD.getFullYear(),
+                nowD.getMonth(),
+                nowD.getDate() + 1,
+                0,
+                0,
+                0
+              ).getTime();
+              const remSec = Math.max(0, Math.floor((nextMidnight - nowMs) / 1000));
+              const hrs = Math.floor(remSec / 3600);
+              const mins = Math.floor((remSec % 3600) / 60);
+              return (
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 font-mono text-[9px] font-bold text-cyan-200">
+                  Reset {hrs}j {mins}m
+                </span>
+              );
+            })()}
+            <span className="font-mono text-[10px] text-fuchsia-300 font-bold">
+              {(state.claimedDailyTargetIds ?? []).length}/{DAILY_TARGETS_CATALOG.length} Selesai
+            </span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           {DAILY_TARGETS_CATALOG.map((dt) => {
             const isSameDay = state.dailyTargetsDate === todayStr;
             const claimed = isSameDay && (state.claimedDailyTargetIds ?? []).includes(dt.id);
@@ -508,11 +531,14 @@ export function DashboardView({
             const target = raw.target;
             const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
             const ready = !claimed && current >= target;
+            const isShareTarget = dt.id === 'daily_total_shares_50';
 
             return (
               <div
                 key={dt.id}
-                className="card-3d-sub neon-card rounded-xl p-3 flex flex-col justify-between gap-2"
+                className={`card-3d-sub neon-card rounded-xl p-3 flex flex-col justify-between gap-2 ${
+                  isShareTarget ? 'border-amber-400/45 bg-gradient-to-b from-[#162C6E] to-[#0D1E54]' : ''
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-1">
@@ -528,7 +554,11 @@ export function DashboardView({
 
                   <div className="mt-2 h-1.5 w-full rounded-full bg-[#091538] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-[width] duration-300"
+                      className={`h-full rounded-full transition-[width] duration-300 ${
+                        isShareTarget
+                          ? 'bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400'
+                          : 'bg-gradient-to-r from-cyan-400 to-fuchsia-400'
+                      }`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -536,7 +566,9 @@ export function DashboardView({
                     <span>
                       {dt.id === 'daily_rent_500k'
                         ? `${formatMoney(current)} / ${formatMoney(target)}`
-                        : `${current} / ${target}`}
+                        : isShareTarget
+                          ? `${current.toFixed(0)}% / ${target}% Saham`
+                          : `${current} / ${target}`}
                     </span>
                     <span>{pct}%</span>
                   </div>

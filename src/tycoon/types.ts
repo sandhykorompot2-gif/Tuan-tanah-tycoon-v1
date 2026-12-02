@@ -27,14 +27,52 @@ export type AgentSkillId =
   | 'stamina_master';
 
 export type FrameId =
+  | 'wood'
+  | 'wicker'
+  | 'iron'
   | 'bronze'
-  | 'silver'
+  | 'leather'
+  | 'steel'
   | 'gold'
+  | 'sapphire'
+  | 'veteran'
+  | 'rank_bronze'
+  | 'silver'
+  | 'rank_gold'
+  | 'platinum'
   | 'emerald'
   | 'diamond'
+  | 'master_royal'
+  | 'master'
+  | 'master_gold'
+  | 'grandmaster'
+  | 'mythic'
+  | 'mythic_ember'
   | 'royal'
+  | 'mythic_wings'
+  | 'immortal'
+  | 'common'
+  | 'uncommon'
+  | 'epic'
+  | 'legendary'
+  | 'mythical'
   | 'cosmic'
-  | 'immortal';
+  | 'prismatic'
+  | 'divine';
+
+export interface GlobalChatMessage {
+  id: string;
+  uid: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarId: string;
+  senderFrameId: FrameId;
+  isVip: boolean;
+  isDeveloper?: boolean;
+  isHuman: true;
+  text: string;
+  createdAt: number;
+}
 
 export type AmenityId = 'wifi' | 'vip' | 'security' | 'signage' | 'renovation';
 
@@ -279,10 +317,13 @@ export interface TimedRandomEvent {
 }
 
 export interface PlayerPropertySummary {
+  placeId?: string;
   name: string;
   category: string;
   percent: number;
   value: number;
+  valuation?: number;
+  dailyCheckins?: number;
   isRare?: boolean;
   isLegendary?: boolean;
 }
@@ -295,6 +336,7 @@ export interface LocalRival {
   gender: 'male' | 'female';
   archetype?: 'agresif' | 'kolektor' | 'spekulan' | 'sultan';
   netWorth: number;
+  propertyWealth?: number;
   level: number;
   agentLevel?: number;
   propertiesCount?: number;
@@ -306,10 +348,13 @@ export interface OnlinePlayerInfo {
   id: string;
   firebaseUid?: string;
   friendCode?: string;
+  emailHash?: string;
   name: string;
   avatarId: string;
   frameId?: FrameId;
   netWorth: number;
+  propertyWealth?: number;
+  isDeveloper?: boolean;
   level: number;
   agentLevel: number;
   lat: number;
@@ -331,9 +376,11 @@ export interface InspectablePlayerProfile {
   isSelf: boolean;
   isOnline: boolean;
   isBot?: boolean;
+  isDeveloper?: boolean;
   level: number;
   agentLevel: number;
   netWorth: number;
+  propertyWealth?: number;
   cash?: number;
   coins?: number;
   diamonds?: number;
@@ -426,9 +473,12 @@ export interface TycoonState {
   unlockedFrameIds: FrameId[];
   claimedEventIds: string[];
   tutorialCompleted: boolean;
+  authPromptSeen: boolean;
   onlineMode: boolean;
   marketNotificationsEnabled: boolean;
   touchEffectsEnabled: boolean;
+  batterySaverEnabled: boolean;
+  vipExpiresAt: number;
   musicEnabled: boolean;
   muted: boolean;
   cash: number;
@@ -463,6 +513,7 @@ export interface TycoonState {
   dailyTargetsDate: string | null;
   dailyRentEarnedToday: number;
   dailyPropertiesBoughtToday: number;
+  dailySharesBoughtToday: number;
   dailyCombosToday: number;
   dailyAuctionsUpgradesToday: number;
   claimedDailyTargetIds: string[];

@@ -1,4 +1,5 @@
 import {
+  BatteryCharging,
   Bell,
   BellOff,
   BookOpen,
@@ -16,7 +17,8 @@ import {
   Music,
   RotateCcw,
   Send,
-  Shield,
+  Share2,
+  ShoppingBag,
   Sparkles,
   Touchpad,
   Unlock,
@@ -28,32 +30,32 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import {
-  AVATAR_CATALOG,
-  AvatarGender,
-  FRAME_CATALOG,
-  isAvatarUnlocked,
-  isFrameUnlocked,
-} from '../tycoon/avatars';
-import { computeLevelProgress, computeNetWorth, deriveFriendCode, DEV_PASSCODE } from '../tycoon/economy';
-import { FrameId, OnlinePlayerInfo, TycoonState, WeatherCondition } from '../tycoon/types';
+import { getFrameById } from '../tycoon/avatars';
+import { deriveFriendCode, DEV_PASSCODE, isDeveloperEmail } from '../tycoon/economy';
+import { OnlinePlayerInfo, TycoonState, WeatherCondition } from '../tycoon/types';
 import { FramedAvatar } from './FramedAvatar';
 
 interface SettingsModalProps {
   state: TycoonState;
-  currentRank: number;
   wsConnected: boolean;
   onlinePlayers: OnlinePlayerInfo[];
-  firebaseUser?: { uid: string; email?: string | null; displayName?: string | null } | null;
-  onSignInGoogle?: () => void;
+  firebaseUser?: {
+    uid: string;
+    email?: string | null;
+    displayName?: string | null;
+    emailVerified?: boolean;
+  } | null;
+  onOpenAuthModal?: () => void;
   onSignOutGoogle?: () => void;
   onClose: () => void;
   onUpdateProfile: (name: string, avatarId: string) => void;
-  onSelectFrame: (frameId: FrameId) => void;
+  onOpenShop: () => void;
+  onShareGame: () => void;
   onOpenTutorial: () => void;
   onToggleOnlineMode: (online: boolean) => void;
   onToggleMarketNotifications: () => void;
   onToggleTouchEffects: () => void;
+  onToggleBatterySaver: () => void;
   onToggleMusic: () => void;
   onToggleMute: () => void;
   onOpenResetConfirm: () => void;
@@ -76,19 +78,20 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   state,
-  currentRank,
   wsConnected,
   onlinePlayers,
   firebaseUser,
-  onSignInGoogle,
+  onOpenAuthModal,
   onSignOutGoogle,
   onClose,
   onUpdateProfile,
-  onSelectFrame,
+  onOpenShop,
+  onShareGame,
   onOpenTutorial,
   onToggleOnlineMode,
   onToggleMarketNotifications,
   onToggleTouchEffects,
+  onToggleBatterySaver,
   onToggleMusic,
   onToggleMute,
   onOpenResetConfirm,
@@ -97,8 +100,6 @@ export function SettingsModal({
   onDevAction,
 }: SettingsModalProps) {
   const [nameInput, setNameInput] = useState(state.playerName);
-  const [selectedAvatar, setSelectedAvatar] = useState(state.avatarId);
-  const [genderFilter, setGenderFilter] = useState<'all' | AvatarGender>('all');
   const [copiedFriendCode, setCopiedFriendCode] = useState(false);
   const [devCodeInput, setDevCodeInput] = useState('');
   const [devError, setDevError] = useState<string | null>(null);
@@ -109,6 +110,9 @@ export function SettingsModal({
   const [giftNotice, setGiftNotice] = useState<string | null>(null);
 
   const myFriendCode = state.friendCode || deriveFriendCode(state.playerId);
+  const currentFrame = getFrameById(state.frameId);
+  const isDevAccount = isDeveloperEmail(firebaseUser?.email);
+
   const handleCopyCode = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(myFriendCode).catch(() => {});
@@ -116,8 +120,6 @@ export function SettingsModal({
     setCopiedFriendCode(true);
     setTimeout(() => setCopiedFriendCode(false), 2000);
   };
-
-  const { level: currentLevel } = computeLevelProgress(computeNetWorth(state));
 
   const recipientOptions =
     state.onlineMode && onlinePlayers.length > 0
@@ -137,17 +139,9 @@ export function SettingsModal({
 
   const effectiveTargetId = giftTargetId || recipientOptions[0]?.id || state.playerId;
 
-  const filteredAvatars =
-    genderFilter === 'all'
-      ? AVATAR_CATALOG
-      : AVATAR_CATALOG.filter((a) => a.gender === genderFilter);
-
-  const maleCount = AVATAR_CATALOG.filter((a) => a.gender === 'male').length;
-  const femaleCount = AVATAR_CATALOG.filter((a) => a.gender === 'female').length;
-
   const handleSaveProfile = () => {
     const cleanName = nameInput.trim() || 'Tuan Tanah Baru';
-    onUpdateProfile(cleanName, selectedAvatar);
+    onUpdateProfile(cleanName, state.avatarId);
   };
 
   const handleUnlockDev = () => {
@@ -182,39 +176,51 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[110] bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-md card-3d text-white rounded-t-[26px] sm:rounded-[26px] p-4 max-h-[90vh] overflow-y-auto animate-sheet-up space-y-3.5">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-white">
-              Pengaturan & Koleksi 3D
+              Pengaturan & Akun Game
             </h2>
             <p className="text-[10px] text-blue-200">
-              Wajah 3D, Bingkai Berjenjang, Audio, Tutorial, & Mode Pengembangan.
+              Akun Email, Hemat Baterai, Audio, Bagikan Link, & Mode Pengembangan.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup pengaturan"
-            className="w-8 h-8 inline-flex items-center justify-center rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Profil & Wajah Manusia 3D (Kunci Event & Rank) */}
-        <section className="card-3d-sub rounded-2xl p-3 space-y-2.5">
+        {/* Profil Singkat & Tautan ke Toko untuk Bingkai & Wajah 3D */}
+        <section className="card-3d-sub rounded-2xl p-3 space-y-3">
           <div className="flex items-center gap-3">
             <FramedAvatar
-              avatarId={selectedAvatar}
+              avatarId={state.avatarId}
               frameId={state.frameId}
               alt={state.playerName}
               size="lg"
+              isDeveloper={isDevAccount}
             />
             <div className="flex-1 min-w-0">
-              <label htmlFor="player-name-input" className="block text-[10px] font-semibold text-cyan-200 mb-1">
-                Nama Pemain
+              <label
+                htmlFor="player-name-input"
+                className="flex items-center gap-1.5 flex-wrap text-[10px] font-semibold text-cyan-200 mb-1"
+              >
+                <span>
+                  Nama Pemain · <span className="text-amber-300">{currentFrame.name}</span>
+                </span>
+                {isDevAccount && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[8.5px] font-extrabold">
+                    <Code2 className="w-2.5 h-2.5" />
+                    <span>Developer</span>
+                  </span>
+                )}
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -223,12 +229,12 @@ export function SettingsModal({
                   maxLength={24}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#0D1E54] border border-blue-400/35 text-xs font-semibold text-white focus:outline-none focus:border-cyan-400"
+                  className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-lg bg-[#0D1E54] border border-blue-400/35 text-xs font-semibold text-white focus:outline-none focus:border-cyan-400"
                 />
                 <button
                   type="button"
                   onClick={handleSaveProfile}
-                  className="btn-3d px-2.5 py-1.5 rounded-lg bg-emerald-400 text-slate-950 text-[10px] font-extrabold hover:bg-emerald-300 cursor-pointer inline-flex items-center gap-1 shrink-0"
+                  className="btn-3d min-h-[38px] px-2.5 rounded-lg bg-emerald-400 text-slate-950 text-[10px] font-extrabold hover:bg-emerald-300 cursor-pointer inline-flex items-center gap-1 shrink-0"
                 >
                   <UserCheck className="w-3 h-3" />
                   <span>Simpan</span>
@@ -237,7 +243,19 @@ export function SettingsModal({
             </div>
           </div>
 
-          {/* Kode Teman & Sinkronisasi Akun Google Cloud */}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenShop();
+            }}
+            className="w-full min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400/20 via-fuchsia-500/20 to-cyan-500/20 border border-amber-300/45 text-amber-100 text-xs font-extrabold hover:brightness-110 cursor-pointer inline-flex items-center justify-center gap-2"
+          >
+            <ShoppingBag className="w-4 h-4 text-amber-300" />
+            <span>Ganti Wajah 3D & 32 Bingkai di Toko</span>
+          </button>
+
+          {/* Kode Teman & Akun Email / Google */}
           <div className="pt-2 border-t border-blue-400/20 space-y-2">
             <div className="flex items-center justify-between gap-2 text-[10px]">
               <span className="text-blue-200 font-semibold">Kode Teman (Friend Code):</span>
@@ -256,183 +274,74 @@ export function SettingsModal({
             </div>
 
             <div className="rounded-xl bg-[#0B1947] border border-blue-400/25 p-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                  <Cloud className={`w-3.5 h-3.5 ${firebaseUser ? 'text-emerald-400' : 'text-cyan-300'}`} />
-                  <span>{firebaseUser ? 'Akun Google Tersinkron' : 'Sinkron Cloud & Teman Lintas Perangkat'}</span>
+                  <Cloud
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      firebaseUser && firebaseUser.emailVerified
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                    }`}
+                  />
+                  <span>
+                    {firebaseUser
+                      ? firebaseUser.emailVerified
+                        ? 'Akun Terverifikasi & Tersinkron'
+                        : 'Menunggu Verifikasi Email'
+                      : 'Masuk / Daftar Email Asli'}
+                  </span>
                 </div>
                 <p className="text-[9.5px] text-blue-200 truncate">
                   {firebaseUser
-                    ? `${firebaseUser.displayName || firebaseUser.email || 'Akun Google'} · Akun muncul di pencarian Rank.`
-                    : 'Masuk Akun Google agar progres tersimpan & temanmu bisa menemukan akunmu.'}
+                    ? `${firebaseUser.email || firebaseUser.displayName || 'Akun Terhubung'} · Teman bisa mencarimu via Email.`
+                    : 'Daftar/Masuk dengan Email asli atau Google agar teman mudah menemukanmu.'}
                 </p>
               </div>
               {firebaseUser ? (
-                onSignOutGoogle && (
-                  <button
-                    type="button"
-                    onClick={onSignOutGoogle}
-                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[10px] font-bold hover:bg-rose-500/30 cursor-pointer inline-flex items-center gap-1 shrink-0"
-                  >
-                    <LogOut className="w-3 h-3" />
-                    <span>Keluar</span>
-                  </button>
-                )
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!firebaseUser.emailVerified && onOpenAuthModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAuthModal();
+                      }}
+                      className="btn-3d px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer"
+                    >
+                      Verifikasi
+                    </button>
+                  )}
+                  {onSignOutGoogle && (
+                    <button
+                      type="button"
+                      onClick={onSignOutGoogle}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[10px] font-bold hover:bg-rose-500/30 cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>Keluar</span>
+                    </button>
+                  )}
+                </div>
               ) : (
-                onSignInGoogle && (
+                onOpenAuthModal && (
                   <button
                     type="button"
-                    onClick={onSignInGoogle}
-                    className="btn-3d px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[10px] font-extrabold hover:brightness-105 cursor-pointer inline-flex items-center gap-1 shrink-0"
+                    onClick={() => {
+                      onClose();
+                      onOpenAuthModal();
+                    }}
+                    className="btn-3d px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[10px] font-extrabold hover:brightness-105 cursor-pointer inline-flex items-center gap-1 shrink-0"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Masuk Google</span>
+                    <span>Masuk / Daftar</span>
                   </button>
                 )
               )}
             </div>
           </div>
-
-          {/* Koleksi Bingkai 8 Tingkat Unik */}
-          <div className="pt-2 border-t border-blue-400/20 space-y-2">
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-amber-300 inline-flex items-center gap-1">
-                <Shield className="w-3 h-3" />
-                <span>Bingkai Profil ({FRAME_CATALOG.length} Tingkat)</span>
-              </span>
-              <span className="text-blue-200 font-mono">
-                Rank #{currentRank || 100} · Lv.{currentLevel}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {FRAME_CATALOG.map((frame) => {
-                const unlocked = isFrameUnlocked(frame, state, currentLevel, currentRank);
-                const active = state.frameId === frame.id;
-                return (
-                  <button
-                    key={frame.id}
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => onSelectFrame(frame.id)}
-                    className={`p-2 rounded-xl border text-center transition-all ${
-                      active
-                        ? 'border-cyan-300 bg-cyan-400/20 ring-1 ring-cyan-400/50 cursor-pointer'
-                        : unlocked
-                          ? 'border-blue-400/25 bg-[#0D1E54] hover:border-cyan-400/50 cursor-pointer'
-                          : 'border-slate-700/60 bg-slate-900/55 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="flex justify-center mb-1">
-                      {unlocked ? (
-                        <FramedAvatar
-                          avatarId={selectedAvatar}
-                          frameId={frame.id}
-                          alt={frame.name}
-                          size="sm"
-                        />
-                      ) : (
-                        <div
-                          className={`w-8 h-8 rounded-full p-[2.5px] bg-gradient-to-br ${frame.ringGradient} opacity-65`}
-                        >
-                          <div className="w-full h-full rounded-full bg-[#0A1944] flex items-center justify-center">
-                            <Lock className="w-3 h-3 text-slate-300" />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-[9px] font-bold text-white truncate">
-                      {frame.name.replace('Bingkai ', '')}
-                    </div>
-                    <div className="text-[8px] text-cyan-200 truncate">
-                      {unlocked ? (active ? 'Dipakai' : frame.tierLabel.split('·')[0].trim()) : frame.unlockLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Pilihan Wajah 3D dengan Kunci Rank / Event */}
-          <div className="pt-2 border-t border-blue-400/20">
-            <div className="flex items-center justify-between gap-1 mb-2">
-              <span className="text-[10px] font-semibold text-blue-100">
-                Wajah 3D ({AVATAR_CATALOG.length} Koleksi)
-              </span>
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { id: 'all', label: `Semua (${AVATAR_CATALOG.length})` },
-                    { id: 'male', label: `Pria (${maleCount})` },
-                    { id: 'female', label: `Wanita (${femaleCount})` },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setGenderFilter(tab.id)}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-bold cursor-pointer ${
-                      genderFilter === tab.id
-                        ? 'bg-cyan-400 text-slate-950'
-                        : 'bg-[#0D1E54] text-blue-200 hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
-              {filteredAvatars.map((av) => {
-                const unlocked = isAvatarUnlocked(av, state, currentRank);
-                const active = selectedAvatar === av.id;
-                return (
-                  <button
-                    key={av.id}
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => {
-                      if (!unlocked) return;
-                      setSelectedAvatar(av.id);
-                      onUpdateProfile(nameInput.trim() || state.playerName, av.id);
-                    }}
-                    className={`relative p-1.5 rounded-xl border text-left transition-all ${
-                      active
-                        ? 'border-cyan-400 bg-cyan-400/20 ring-1 ring-cyan-400/40 cursor-pointer'
-                        : unlocked
-                          ? 'border-blue-400/20 bg-[#0D1E54] hover:border-blue-400/50 cursor-pointer'
-                          : 'border-slate-700/60 bg-slate-900/60 opacity-65 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="relative mb-1">
-                      <img
-                        src={av.src}
-                        alt={av.label}
-                        className={`w-full aspect-square rounded-lg object-cover ${
-                          unlocked ? '' : 'grayscale brightness-50'
-                        }`}
-                      />
-                      {!unlocked && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/45 rounded-lg p-1 text-center">
-                          <Lock className="w-4 h-4 text-amber-300 mb-0.5" />
-                          <span className="text-[7px] font-bold text-amber-200 leading-tight">
-                            {av.unlockLabel}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-[10px] font-bold text-white truncate">{av.label}</div>
-                    <div className="text-[8px] text-blue-200 truncate">
-                      {unlocked ? (av.gender === 'male' ? 'Pria' : 'Wanita') : av.unlockLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </section>
 
-        {/* Mode Daring / Luring + Notifikasi Pasar + Audio + Tutorial */}
+        {/* Mode Daring / Luring + Hemat Baterai + Notifikasi + Audio + Bagikan Link */}
         <section className="card-3d-sub rounded-2xl p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -476,6 +385,36 @@ export function SettingsModal({
 
           <div className="h-px bg-blue-400/20" />
 
+          {/* Mode Hemat Baterai */}
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-semibold text-xs text-white flex items-center gap-1.5">
+                <BatteryCharging
+                  className={`w-3.5 h-3.5 ${
+                    state.batterySaverEnabled ? 'text-emerald-400' : 'text-blue-300/60'
+                  }`}
+                />
+                <span>Mode Hemat Baterai</span>
+              </div>
+              <p className="text-[9.5px] text-blue-200 mt-0.5">
+                Matikan partikel & animasi glow berat agar baterai ponsel lebih awet.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleBatterySaver}
+              className={`min-w-[64px] min-h-[34px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer shrink-0 ${
+                state.batterySaverEnabled
+                  ? 'bg-emerald-400 text-slate-950'
+                  : 'bg-[#0D1E54] text-blue-200 border border-blue-400/25'
+              }`}
+            >
+              {state.batterySaverEnabled ? 'NYALA' : 'MATI'}
+            </button>
+          </div>
+
+          <div className="h-px bg-blue-400/20" />
+
           <div className="flex items-center justify-between gap-2">
             <div className="font-semibold text-xs text-white flex items-center gap-1.5">
               {state.marketNotificationsEnabled ? (
@@ -488,7 +427,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onToggleMarketNotifications}
-              className={`min-w-[60px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+              className={`min-w-[64px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
                 state.marketNotificationsEnabled
                   ? 'bg-emerald-400 text-slate-950'
                   : 'bg-[#0D1E54] text-blue-200 border border-blue-400/25'
@@ -512,7 +451,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onToggleTouchEffects}
-              className={`min-w-[60px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+              className={`min-w-[64px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
                 state.touchEffectsEnabled
                   ? 'bg-emerald-400 text-slate-950'
                   : 'bg-[#0D1E54] text-blue-200 border border-blue-400/25'
@@ -532,7 +471,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onToggleMusic}
-              className={`min-w-[60px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+              className={`min-w-[64px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
                 state.musicEnabled
                   ? 'bg-emerald-400 text-slate-950'
                   : 'bg-[#0D1E54] text-blue-200 border border-blue-400/25'
@@ -556,7 +495,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onToggleMute}
-              className={`min-w-[60px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+              className={`min-w-[64px] py-1 px-2 rounded-lg text-[10px] font-extrabold cursor-pointer ${
                 !state.muted
                   ? 'bg-emerald-400 text-slate-950'
                   : 'bg-[#0D1E54] text-blue-200 border border-blue-400/25'
@@ -568,17 +507,28 @@ export function SettingsModal({
 
           <div className="h-px bg-blue-400/20" />
 
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenTutorial();
-            }}
-            className="w-full py-2 rounded-xl bg-[#0D1E54] border border-cyan-400/35 text-cyan-200 text-[11px] font-bold hover:bg-[#102566] cursor-pointer inline-flex items-center justify-center gap-1.5"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Putar Ulang Tutorial Permainan</span>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onShareGame}
+              className="btn-3d min-h-[40px] py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-[11px] font-extrabold cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Bagikan Link Game</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenTutorial();
+              }}
+              className="min-h-[40px] py-2 px-3 rounded-xl bg-[#0D1E54] border border-cyan-400/35 text-cyan-200 text-[11px] font-bold hover:bg-[#102566] cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Putar Ulang Tutorial</span>
+            </button>
+          </div>
         </section>
 
         {/* Mode Pengembangan (Kode 2710) */}
@@ -703,7 +653,6 @@ export function SettingsModal({
                 </button>
               </div>
 
-              {/* Kirim Koin & Uang ke Pemain Lain (Online maupun Offline) */}
               <div className="pt-2 border-t border-fuchsia-400/25 space-y-2">
                 <div className="flex items-center justify-between text-[10px]">
                   <span className="font-bold text-cyan-200 flex items-center gap-1">
@@ -805,7 +754,6 @@ export function SettingsModal({
           )}
         </section>
 
-        {/* Kredit di Pengaturan */}
         <section className="card-3d-sub rounded-2xl border-cyan-400/30 p-3 text-center space-y-0.5">
           <div className="text-[9px] font-semibold uppercase tracking-wider text-cyan-300">
             Kredit Pembuat
@@ -821,7 +769,7 @@ export function SettingsModal({
               onClose();
               onOpenResetConfirm();
             }}
-            className="min-h-[36px] px-3 rounded-xl border border-rose-400/45 bg-rose-500/15 text-rose-200 text-[10px] font-bold hover:bg-rose-500/25 cursor-pointer inline-flex items-center gap-1"
+            className="min-h-[40px] px-3 rounded-xl border border-rose-400/45 bg-rose-500/15 text-rose-200 text-[10px] font-bold hover:bg-rose-500/25 cursor-pointer inline-flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Ulangi dari Level 1</span>
@@ -829,7 +777,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="btn-3d min-h-[36px] px-4 rounded-xl bg-cyan-400 text-slate-950 text-[10px] font-extrabold hover:bg-cyan-300 cursor-pointer"
+            className="btn-3d min-h-[40px] px-4 rounded-xl bg-cyan-400 text-slate-950 text-[10px] font-extrabold hover:bg-cyan-300 cursor-pointer"
           >
             Selesai
           </button>

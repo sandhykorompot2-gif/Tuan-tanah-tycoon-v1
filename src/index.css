@@ -253,6 +253,153 @@
   animation: amenityUpgradeFlash 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes prismaticSpin {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    filter: hue-rotate(360deg);
+  }
+}
+
+@keyframes flameFlicker {
+  0%,
+  100% {
+    box-shadow: 0 0 14px rgba(249, 115, 22, 0.78), 0 0 26px rgba(239, 68, 68, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(251, 191, 36, 0.95), 0 0 36px rgba(249, 115, 22, 0.72);
+  }
+}
+
+@keyframes divineRadiate {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.85), 0 0 30px rgba(186, 230, 253, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(255, 255, 255, 1), 0 0 42px rgba(254, 240, 138, 0.75);
+  }
+}
+
+@keyframes slowOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-prismatic-spin {
+  animation: prismaticSpin 4s linear infinite;
+}
+
+.animate-flame-flicker {
+  animation: flameFlicker 1.6s ease-in-out infinite;
+}
+
+.animate-divine-radiate {
+  animation: divineRadiate 2.2s ease-in-out infinite;
+}
+
+.animate-slow-orbit {
+  animation: slowOrbit 9s linear infinite;
+}
+
+@keyframes propFloat3d {
+  0%,
+  100% {
+    transform: perspective(700px) rotateX(10deg) rotateY(-5deg) translateY(0px);
+  }
+  50% {
+    transform: perspective(700px) rotateX(5deg) rotateY(5deg) translateY(-3px);
+  }
+}
+
+.prop-3d-stage {
+  perspective: 800px;
+  transform-style: preserve-3d;
+}
+
+.prop-3d-marker {
+  transform-style: preserve-3d;
+  transform: perspective(650px) rotateX(11deg) rotateY(-4deg);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
+  filter: drop-shadow(0 8px 10px rgba(2, 6, 23, 0.72));
+  will-change: transform;
+}
+
+.prop-3d-marker:hover {
+  transform: perspective(650px) rotateX(0deg) rotateY(4deg) translateY(-4px) scale(1.12);
+  filter: drop-shadow(0 14px 18px rgba(34, 211, 238, 0.45));
+}
+
+.prop-3d-marker-selected {
+  animation: propFloat3d 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 16px rgba(34, 211, 238, 0.92)) drop-shadow(0 12px 14px rgba(2, 6, 23, 0.8));
+}
+
+.prop-3d-hex {
+  transform: perspective(500px) rotateX(7deg);
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 5px 0 rgba(8, 17, 46, 0.85)) drop-shadow(0 9px 12px rgba(2, 6, 23, 0.6));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.prop-3d-list-card {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.prop-3d-list-card:hover {
+  transform: perspective(900px) rotateX(2deg) translateY(-2px) translateZ(6px);
+  box-shadow: 0 10px 22px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(125, 211, 252, 0.28);
+}
+
+.prop-3d-hero {
+  perspective: 900px;
+}
+
+.prop-3d-hero svg {
+  transform: rotateX(4deg) scale(1.02);
+  transition: transform 420ms ease;
+}
+
+.prop-3d-hero:hover svg {
+  transform: rotateX(0deg) rotateY(2deg) scale(1.04);
+}
+
+.battery-saver *,
+.battery-saver *::before,
+.battery-saver *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+.battery-saver .prop-3d-marker,
+.battery-saver .prop-3d-marker:hover,
+.battery-saver .prop-3d-marker-selected,
+.battery-saver .prop-3d-hex,
+.battery-saver .prop-3d-list-card:hover,
+.battery-saver .prop-3d-hero svg {
+  transform: none !important;
+  filter: none !important;
+  animation: none !important;
+}
+
+.battery-saver .neon-card,
+.battery-saver .card-3d,
+.battery-saver .btn-3d {
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.45) !important;
+}
+
+.battery-saver .backdrop-blur-md,
+.battery-saver .backdrop-blur-sm {
+  backdrop-filter: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-up,
   .animate-arcade-slide-in,
@@ -261,9 +408,15 @@
   .animate-legendary-shimmer,
   .animate-marker-pop,
   .animate-amenity-flash,
+  .animate-prismatic-spin,
+  .animate-flame-flicker,
+  .animate-divine-radiate,
+  .animate-slow-orbit,
+  .prop-3d-marker-selected,
   .neon-card {
     animation: none;
     opacity: 1;
     transform: none;
   }
 }
+

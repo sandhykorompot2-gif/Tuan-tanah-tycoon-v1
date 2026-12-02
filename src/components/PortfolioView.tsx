@@ -46,6 +46,7 @@ import {
   getPropertyTotalCards,
   getRentComboMultiplier,
   getTerritoryShareCardCost,
+  isVipActive,
 } from '../tycoon/economy';
 import {
   AmenityId,
@@ -134,7 +135,8 @@ export function PortfolioView({
           state.skills,
           state.agentSkills,
           weatherRentMultiplier,
-          setBonus.bonusMultiplier
+          setBonus.bonusMultiplier,
+          isVipActive(state)
         ),
       0
     );
@@ -163,14 +165,16 @@ export function PortfolioView({
           state.skills,
           state.agentSkills,
           weatherRentMultiplier,
-          setBonus.bonusMultiplier
+          setBonus.bonusMultiplier,
+          isVipActive(state)
         );
         const rb = getPropertyDailyRentEstimate(
           b,
           state.skills,
           state.agentSkills,
           weatherRentMultiplier,
-          setBonus.bonusMultiplier
+          setBonus.bonusMultiplier,
+          isVipActive(state)
         );
         return rb - ra;
       }
@@ -379,7 +383,8 @@ export function PortfolioView({
                 state.skills,
                 state.agentSkills,
                 weatherRentMultiplier,
-                setBonus.bonusMultiplier
+                setBonus.bonusMultiplier,
+                isVipActive(state)
               );
               const isProcessing = prop.paperworkRemainingSec > 0;
               const speedUpCost = Math.max(1, Math.ceil(prop.paperworkRemainingSec / 12));
@@ -805,7 +810,7 @@ function PropertyDetailModal({
             >
               {buyPct > 0
                 ? `Beli ${buyPct.toFixed(0)}% (${formatMoney(buy10Cost)}${
-                    buy10ShareCards > 0 ? `+${buy10ShareCards} Kartu` : ''
+                    buy10ShareCards > 0 ? `+${buy10ShareCards.toLocaleString('id-ID')} Kartu` : ''
                   })`
                 : 'Saham 100% Terbeli'}
             </button>

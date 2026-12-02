@@ -28,14 +28,17 @@ export function createInitialTycoonState(): TycoonState {
     friendCode: deriveFriendCode(playerId),
     playerName: 'Tuan Tanah Baru',
     avatarId: 'male_1',
-    frameId: 'bronze',
+    frameId: 'wood',
     unlockedAvatarIds: [],
-    unlockedFrameIds: ['bronze'],
+    unlockedFrameIds: ['wood', 'wicker', 'iron', 'bronze', 'common'],
     claimedEventIds: [],
     tutorialCompleted: false,
+    authPromptSeen: false,
     onlineMode: true,
     marketNotificationsEnabled: true,
     touchEffectsEnabled: true,
+    batterySaverEnabled: false,
+    vipExpiresAt: 0,
     musicEnabled: true,
     muted: false,
     cash: STARTING_CASH,
@@ -86,6 +89,7 @@ export function createInitialTycoonState(): TycoonState {
     dailyTargetsDate: null,
     dailyRentEarnedToday: 0,
     dailyPropertiesBoughtToday: 0,
+    dailySharesBoughtToday: 0,
     dailyCombosToday: 0,
     dailyAuctionsUpgradesToday: 0,
     claimedDailyTargetIds: [],
@@ -148,6 +152,14 @@ export function loadTycoonState(): TycoonState {
         : base.claimedEventIds,
       tutorialCompleted:
         typeof parsed.tutorialCompleted === 'boolean' ? parsed.tutorialCompleted : true,
+      authPromptSeen:
+        typeof parsed.authPromptSeen === 'boolean' ? parsed.authPromptSeen : false,
+      batterySaverEnabled:
+        typeof parsed.batterySaverEnabled === 'boolean' ? parsed.batterySaverEnabled : false,
+      vipExpiresAt:
+        typeof parsed.vipExpiresAt === 'number' && Number.isFinite(parsed.vipExpiresAt)
+          ? parsed.vipExpiresAt
+          : 0,
       diamonds: typeof parsed.diamonds === 'number' ? parsed.diamonds : base.diamonds,
       shareCards:
         typeof parsed.shareCards === 'number'
@@ -186,6 +198,10 @@ export function loadTycoonState(): TycoonState {
       dailyPropertiesBoughtToday:
         typeof parsed.dailyPropertiesBoughtToday === 'number'
           ? parsed.dailyPropertiesBoughtToday
+          : 0,
+      dailySharesBoughtToday:
+        typeof parsed.dailySharesBoughtToday === 'number'
+          ? parsed.dailySharesBoughtToday
           : 0,
       dailyCombosToday: typeof parsed.dailyCombosToday === 'number' ? parsed.dailyCombosToday : 0,
       dailyAuctionsUpgradesToday:

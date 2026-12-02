@@ -41,14 +41,19 @@ export function triggerWarpTrail(
 
 interface NeonParticleLayerProps {
   touchEffectsEnabled?: boolean;
+  disabled?: boolean;
 }
 
-export function NeonParticleLayer({ touchEffectsEnabled = true }: NeonParticleLayerProps) {
+export function NeonParticleLayer({
+  touchEffectsEnabled = true,
+  disabled = false,
+}: NeonParticleLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const touchEnabledRef = useRef(touchEffectsEnabled);
   touchEnabledRef.current = touchEffectsEnabled;
 
   useEffect(() => {
+    if (disabled) return;
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -248,7 +253,9 @@ export function NeonParticleLayer({ touchEffectsEnabled = true }: NeonParticleLa
       window.removeEventListener('tycoon:neon-burst', onCustomBurst);
       window.removeEventListener('tycoon:warp-trail', onWarpTrail);
     };
-  }, []);
+  }, [disabled]);
+
+  if (disabled) return null;
 
   return (
     <canvas

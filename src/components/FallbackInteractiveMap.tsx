@@ -308,27 +308,31 @@ export function FallbackInteractiveMap({
                 transform: 'translate(-50%, -50%)',
                 ...(shouldPop ? { animationDelay: `${(idx % 8) * 45}ms` } : {}),
               }}
-              className={`absolute z-[5] cursor-pointer transition-transform hover:scale-110 ${
+              className={`prop-3d-stage absolute z-[5] cursor-pointer ${
                 shouldPop ? 'animate-marker-pop' : ''
-              } ${
-                isSelected ? 'scale-115 drop-shadow-[0_0_14px_rgba(34,211,238,0.95)] z-[8]' : ''
-              }`}
+              } ${isSelected ? 'z-[8]' : ''}`}
             >
-              <HexPropertyBadge
-                category={v.category}
-                isOwned={Boolean(owned)}
-                isFullRival={v.rivalPercent >= 100}
-                isRare={v.isRare}
-                isLegendary={v.isLegendary}
-                starRating={v.starRating}
-                upgradeLevel={upgradeCount}
-                justUpgraded={justUpgraded}
-                valuation={v.valuation}
-                badgeText={owned ? `${owned.ownedPercent.toFixed(0)}%` : undefined}
-                countryCode={v.countryCode}
-                territoryTier={v.territoryTier}
-                size="sm"
-              />
+              <div
+                className={`prop-3d-marker ${
+                  isSelected ? 'prop-3d-marker-selected scale-115' : ''
+                }`}
+              >
+                <HexPropertyBadge
+                  category={v.category}
+                  isOwned={Boolean(owned)}
+                  isFullRival={v.rivalPercent >= 100}
+                  isRare={v.isRare}
+                  isLegendary={v.isLegendary}
+                  starRating={v.starRating}
+                  upgradeLevel={upgradeCount}
+                  justUpgraded={justUpgraded}
+                  valuation={v.valuation}
+                  badgeText={owned ? `${owned.ownedPercent.toFixed(0)}%` : undefined}
+                  countryCode={v.countryCode}
+                  territoryTier={v.territoryTier}
+                  size="sm"
+                />
+              </div>
             </button>
           );
         })}
@@ -385,7 +389,7 @@ export function FallbackInteractiveMap({
           style={{ left: agentScreen.left, top: agentScreen.top, transform: 'translate(-50%, -50%)' }}
           className="absolute z-[11] flex flex-col items-center pointer-events-none"
         >
-          <div className={state.agentTravel ? 'animate-pulse scale-110 transition-transform' : ''}>
+          <div>
             <FramedAvatar
               avatarId={state.avatarId}
               frameId={state.frameId}

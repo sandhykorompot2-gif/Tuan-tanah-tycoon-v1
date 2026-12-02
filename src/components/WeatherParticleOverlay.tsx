@@ -3,6 +3,7 @@ import { WeatherCondition } from '../tycoon/types';
 
 interface WeatherParticleOverlayProps {
   condition: WeatherCondition;
+  disabled?: boolean;
 }
 
 interface WeatherParticle {
@@ -15,10 +16,14 @@ interface WeatherParticle {
   size: number;
 }
 
-export function WeatherParticleOverlay({ condition }: WeatherParticleOverlayProps) {
+export function WeatherParticleOverlay({
+  condition,
+  disabled = false,
+}: WeatherParticleOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (disabled) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');

@@ -23,6 +23,12 @@
           "maxLength": 24,
           "pattern": "^[A-Z0-9\\-]+$"
         },
+        "emailHash": {
+          "type": "string",
+          "description": "Optional non-reversible SHA-256 hex digest of normalized email for exact friend lookup without exposing PII.",
+          "maxLength": 64,
+          "pattern": "^([a-f0-9]{64})?$"
+        },
         "name": {
           "type": "string",
           "description": "Player display name.",
@@ -48,6 +54,14 @@
         "netWorth": {
           "type": "number",
           "description": "Current player net worth."
+        },
+        "propertyWealth": {
+          "type": "number",
+          "description": "Total purchased property wealth used for leaderboard rank."
+        },
+        "isDeveloper": {
+          "type": "boolean",
+          "description": "Verified developer badge flag."
         },
         "level": {
           "type": "number",
@@ -96,11 +110,14 @@
         "uid",
         "playerId",
         "friendCode",
+        "emailHash",
         "name",
         "nameLower",
         "avatarId",
         "frameId",
         "netWorth",
+        "propertyWealth",
+        "isDeveloper",
         "level",
         "agentLevel",
         "lat",
@@ -201,6 +218,72 @@
         "updatedAt"
       ]
     },
+    "GlobalChatMessage": {
+      "title": "GlobalChatMessage",
+      "description": "Real-time global chat message strictly authored by authenticated human players (never AI).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "senderAvatarId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "senderFrameId": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "isVip": {
+          "type": "boolean"
+        },
+        "isDeveloper": {
+          "type": "boolean"
+        },
+        "isHuman": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "senderId",
+        "senderName",
+        "senderAvatarId",
+        "senderFrameId",
+        "isVip",
+        "isDeveloper",
+        "isHuman",
+        "text",
+        "createdAt"
+      ]
+    },
     "ConnectionHealth": {
       "title": "ConnectionHealth",
       "description": "Startup Firestore connection probe document.",
@@ -216,11 +299,15 @@
   "firestore": {
     "/player_directory/{uid}": {
       "schema": { "$ref": "#/entities/PlayerDirectoryEntry" },
-      "description": "Public player directory enabling cross-device leaderboard and friend lookup by name or friend code."
+      "description": "Public player directory enabling cross-device leaderboard and friend lookup by name, friend code, or email hash."
     },
     "/users/{uid}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivateSave" },
       "description": "Private player progress snapshot stored under owner UID."
+    },
+    "/global_chat/{msgId}": {
+      "schema": { "$ref": "#/entities/GlobalChatMessage" },
+      "description": "Global chat room strictly for real human players."
     },
     "/test/{docId}": {
       "schema": { "$ref": "#/entities/ConnectionHealth" },

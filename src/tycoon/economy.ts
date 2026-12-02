@@ -61,21 +61,186 @@ export function deriveFriendCode(seed: string): string {
   return `TT-${suffixA}${suffixB}`;
 }
 
+export interface VipPackDef {
+  id: 'vip_7d' | 'vip_30d';
+  label: string;
+  days: number;
+  durationMs: number;
+  diamondCost: number;
+  tag: string;
+  perks: string[];
+}
+
+export const VIP_PACKS: VipPackDef[] = [
+  {
+    id: 'vip_7d',
+    label: 'VIP Pass · 7 Hari',
+    days: 7,
+    durationMs: 7 * 24 * 60 * 60 * 1000,
+    diamondCost: 45,
+    tag: 'Mingguan',
+    perks: ['+25% Sewa Properti', '-20% Waktu Berkas', 'Lencana Mahkota VIP'],
+  },
+  {
+    id: 'vip_30d',
+    label: 'VIP Pass · 30 Hari',
+    days: 30,
+    durationMs: 30 * 24 * 60 * 60 * 1000,
+    diamondCost: 140,
+    tag: 'Hemat 22% · Bulanan',
+    perks: ['+25% Sewa Properti', '-20% Waktu Berkas', 'Lencana Mahkota VIP'],
+  },
+];
+
+export function isVipActive(state: Pick<TycoonState, 'vipExpiresAt'>, nowMs: number = Date.now()): boolean {
+  return typeof state.vipExpiresAt === 'number' && state.vipExpiresAt > nowMs;
+}
+
+export function getVipRemainingLabel(vipExpiresAt: number, nowMs: number = Date.now()): string {
+  const diff = Math.max(0, vipExpiresAt - nowMs);
+  if (diff <= 0) return 'Tidak Aktif';
+  const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+  const hours = Math.floor((diff % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+  if (days > 0) return `${days}h ${hours}j`;
+  const mins = Math.max(1, Math.floor((diff % (60 * 60 * 1000)) / 60000));
+  return `${hours}j ${mins}m`;
+}
+
+export const DEV_ACCOUNT_EMAIL = 'sandhykorompot2@gmail.com';
+
+export function isDeveloperEmail(email?: string | null): boolean {
+  return typeof email === 'string' && email.trim().toLowerCase() === DEV_ACCOUNT_EMAIL;
+}
+
+export const GAME_SHARE_URL = 'https://ais-pre-no7rzebcctpro3zo7yo7ew-1023110230550.asia-east1.run.app';
+
+export async function shareGameInvite(
+  playerName: string,
+  friendCode: string
+): Promise<'shared' | 'copied' | 'failed'> {
+  const rawOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const isPrivateOrDevHost =
+    !rawOrigin ||
+    !rawOrigin.startsWith('http') ||
+    rawOrigin.includes('ais-dev-') ||
+    rawOrigin.includes('aistudio.google.com') ||
+    rawOrigin.includes('localhost') ||
+    rawOrigin.includes('127.0.0.1') ||
+    rawOrigin.includes('0.0.0.0');
+  const shareUrl = isPrivateOrDevHost ? GAME_SHARE_URL : rawOrigin;
+  const text = `Ayo main Tuan Tanah Tycoon bareng aku (${playerName})! Bangun kerajaan properti dunia nyata pakai GPS & kalahkan peringkat global. Kode Temanku: ${friendCode}`;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({
+        title: 'Tuan Tanah Tycoon 1.0',
+        text,
+        url: shareUrl,
+      });
+      return 'shared';
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return 'failed';
+    }
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      await navigator.clipboard.writeText(`${text}\n${shareUrl}`);
+      return 'copied';
+    }
+  } catch {
+    // ignore
+  }
+  return 'failed';
+}
+
+export function getTerritoryShareCardRatePerPct(territoryTier?: TerritoryTier): number {
+  if (!territoryTier) return 0;
+  if (territoryTier === 'country') return 5000;
+  if (territoryTier === 'regency') return 2500;
+  return 1000;
+}
+
 export function getTerritoryShareCardCost(
   territoryTier?: TerritoryTier,
   sharePercent: number = 10
 ): number {
   if (!territoryTier || sharePercent <= 0) return 0;
-  if (territoryTier === 'country') {
-    // Negara memakai Kas yang sangat besar + sedikit Kartu Saham (1-5 kartu maks)
-    return Math.max(1, Math.min(5, Math.ceil((sharePercent / 100) * 5)));
-  }
-  if (territoryTier === 'regency') {
-    // Kabupaten: tingkat menengah-tinggi -> 4 Kartu Saham per 10%
-    return Math.max(1, Math.ceil((sharePercent / 10) * 4));
-  }
-  // Kota: tingkat lokal -> 2 Kartu Saham per 10%
-  return Math.max(1, Math.ceil((sharePercent / 10) * 2));
+  const rate = getTerritoryShareCardRatePerPct(territoryTier);
+  return Math.max(rate, Math.round(sharePercent * rate));
+}
+
+export interface TerritoryShareCalculation {
+  territoryTier?: TerritoryTier;
+  sharePercent: number;
+  shareCardRatePerPct: number;
+  shareCardCost: number;
+  cashCostBeforeDiscount: number;
+  discountRate: number;
+  cashCost: number;
+  maxAffordablePctByCash: number;
+  maxAffordablePctByCards: number;
+  maxPurchasablePct: number;
+  missingCash: number;
+  missingCards: number;
+  canAfford: boolean;
+}
+
+/**
+ * Kalkulasi otomatis pembelian saham berdasarkan tier wilayah:
+ * - Negara: 5.000 Kartu Saham per 1% + Kas sesuai valuasi Landlord Go
+ * - Kabupaten: 2.500 Kartu Saham per 1% + Kas
+ * - Kota: 1.000 Kartu Saham per 1% + Kas
+ * - Properti reguler: 0 Kartu Saham + Kas
+ */
+export function calculateTerritorySharePurchase(params: {
+  valuation: number;
+  territoryTier?: TerritoryTier;
+  sharePercent: number;
+  availableSharePercent: number;
+  negotiatorDiscountRate?: number;
+  playerCash: number;
+  playerShareCards: number;
+}): TerritoryShareCalculation {
+  const maxOpenPct = Math.max(0, Math.floor(params.availableSharePercent));
+  const clampedPct = maxOpenPct >= 1 ? Math.max(1, Math.min(maxOpenPct, Math.round(params.sharePercent))) : 0;
+  const discountRate = Math.max(0, Math.min(0.6, params.negotiatorDiscountRate ?? 0));
+  const shareCardRatePerPct = getTerritoryShareCardRatePerPct(params.territoryTier);
+
+  const cashPer1Pct = (params.valuation / 100) * (1 - discountRate);
+  const cashCostBeforeDiscount = clampedPct > 0 ? Math.round((params.valuation * clampedPct) / 100) : 0;
+  const cashCost = clampedPct > 0 ? Math.round(cashPer1Pct * clampedPct) : 0;
+  const shareCardCost =
+    clampedPct > 0 && params.territoryTier
+      ? getTerritoryShareCardCost(params.territoryTier, clampedPct)
+      : 0;
+
+  const maxAffordablePctByCash =
+    cashPer1Pct > 0 ? Math.min(maxOpenPct, Math.floor(Math.max(0, params.playerCash) / cashPer1Pct)) : maxOpenPct;
+  const maxAffordablePctByCards =
+    shareCardRatePerPct > 0
+      ? Math.min(maxOpenPct, Math.floor(Math.max(0, params.playerShareCards) / shareCardRatePerPct))
+      : maxOpenPct;
+  const maxPurchasablePct = Math.max(0, Math.min(maxOpenPct, maxAffordablePctByCash, maxAffordablePctByCards));
+
+  const missingCash = Math.max(0, cashCost - Math.max(0, params.playerCash));
+  const missingCards = Math.max(0, shareCardCost - Math.max(0, params.playerShareCards));
+
+  return {
+    territoryTier: params.territoryTier,
+    sharePercent: clampedPct,
+    shareCardRatePerPct,
+    shareCardCost,
+    cashCostBeforeDiscount,
+    discountRate,
+    cashCost,
+    maxAffordablePctByCash,
+    maxAffordablePctByCards,
+    maxPurchasablePct,
+    missingCash,
+    missingCards,
+    canAfford: clampedPct >= 1 && missingCash === 0 && missingCards === 0,
+  };
 }
 
 export function getLawyerHireCost(currentLawyersCount: number): {
@@ -854,38 +1019,47 @@ export function createInitialLocalRivals(): LocalRival[] {
     'spekulan',
   ];
   const getTierFrame = (idx: number): FrameId => {
-    if (idx === 0) return 'immortal';
-    if (idx < 3) return 'cosmic';
-    if (idx < 8) return 'royal';
-    if (idx < 18) return 'diamond';
-    if (idx < 35) return 'emerald';
-    if (idx < 55) return 'gold';
-    if (idx < 78) return 'silver';
+    if (idx === 0) return 'divine';
+    if (idx === 1) return 'immortal';
+    if (idx < 4) return 'prismatic';
+    if (idx < 7) return 'cosmic';
+    if (idx < 12) return 'royal';
+    if (idx < 18) return 'grandmaster';
+    if (idx < 26) return 'diamond';
+    if (idx < 38) return 'emerald';
+    if (idx < 52) return 'rank_gold';
+    if (idx < 68) return 'silver';
+    if (idx < 84) return 'gold';
     return 'bronze';
   };
-  return RIVAL_PROFILES.map((r, idx) => ({
-    id: r.id,
-    name: r.name,
-    avatarId: r.avatarId,
-    frameId: getTierFrame(idx),
-    gender: r.gender,
-    archetype: archetypes[idx % archetypes.length],
-    netWorth: STARTING_CASH + (99 - idx) * 850 + (idx < 10 ? (10 - idx) * 9500 : 0),
-    level: idx < 5 ? 3 : idx < 25 ? 2 : 1,
-    agentLevel: 1 + (idx % 5),
-    propertiesCount: idx < 10 ? 3 + (idx % 3) : idx % 3 === 0 ? 2 : 1,
-    totalRentCollected: (99 - idx) * 320,
-    propertiesSummary: [
-      {
-        name: sampleNames[idx % sampleNames.length],
-        category: idx % 5 === 0 ? 'Ikon Bintang 5' : 'Properti Komersial',
-        percent: 15 + (idx % 25),
-        value: 16000 + (99 - idx) * 750,
-        isRare: idx % 6 === 0,
-        isLegendary: idx < 12 || idx % 15 === 0,
-      },
-    ],
-  }));
+  return RIVAL_PROFILES.map((r, idx) => {
+    const sampleVal = 16000 + (99 - idx) * 750;
+    const nw = STARTING_CASH + (99 - idx) * 850 + (idx < 10 ? (10 - idx) * 9500 : 0);
+    return {
+      id: r.id,
+      name: r.name,
+      avatarId: r.avatarId,
+      frameId: getTierFrame(idx),
+      gender: r.gender,
+      archetype: archetypes[idx % archetypes.length],
+      netWorth: nw,
+      propertyWealth: Math.max(sampleVal, Math.round(nw - STARTING_CASH)),
+      level: idx < 5 ? 3 : idx < 25 ? 2 : 1,
+      agentLevel: 1 + (idx % 5),
+      propertiesCount: idx < 10 ? 3 + (idx % 3) : idx % 3 === 0 ? 2 : 1,
+      totalRentCollected: (99 - idx) * 320,
+      propertiesSummary: [
+        {
+          name: sampleNames[idx % sampleNames.length],
+          category: idx % 5 === 0 ? 'Ikon Bintang 5' : 'Properti Komersial',
+          percent: 15 + (idx % 25),
+          value: sampleVal,
+          isRare: idx % 6 === 0,
+          isLegendary: idx < 12 || idx % 15 === 0,
+        },
+      ],
+    };
+  });
 }
 
 export function getRivalAvatarId(name?: string | null): string {
@@ -1001,6 +1175,18 @@ export const DAILY_TARGETS_CATALOG: DailyTargetDef[] = [
     rewardCoins: 8,
     check: (s) => ({ current: Math.min(2, s.dailyAuctionsUpgradesToday ?? 0), target: 2 }),
   },
+  {
+    id: 'daily_total_shares_50',
+    title: 'Total Saham (24 Jam)',
+    description: 'Kumpulkan atau beli total 50% porsi saham properti dalam 24 jam.',
+    rewardDiamonds: 22,
+    rewardCash: 45000,
+    rewardCoins: 15,
+    check: (s) => ({
+      current: Math.min(50, Math.round((s.dailySharesBoughtToday ?? 0) * 10) / 10),
+      target: 50,
+    }),
+  },
 ];
 
 export function syncDailyTargetsDate(state: TycoonState): TycoonState {
@@ -1014,6 +1200,7 @@ export function syncDailyTargetsDate(state: TycoonState): TycoonState {
     dailyTargetsDate: today,
     dailyRentEarnedToday: 0,
     dailyPropertiesBoughtToday: 0,
+    dailySharesBoughtToday: 0,
     dailyCombosToday: 0,
     dailyAuctionsUpgradesToday: 0,
     claimedDailyTargetIds: [],
@@ -2234,7 +2421,8 @@ export function getScanRadiusMeters(
 export function getPaperworkSeconds(
   skills: Record<SkillId, number>,
   valuation: number,
-  territoryTier?: TerritoryTier
+  territoryTier?: TerritoryTier,
+  isVip: boolean = false
 ): number {
   const tierFactor =
     territoryTier === 'country'
@@ -2247,7 +2435,7 @@ export function getPaperworkSeconds(
   const logPart = Math.max(0, Math.log10(Math.max(10_000, valuation) / 10_000));
   const base = Math.round((120 + logPart * 420) * tierFactor);
   const cappedBase = Math.min(5400, Math.max(120, base));
-  const reduction = Math.pow(0.86, skills.lawyer ?? 0);
+  const reduction = Math.pow(0.86, skills.lawyer ?? 0) * (isVip ? 0.8 : 1);
   return Math.max(60, Math.round(cappedBase * reduction));
 }
 
@@ -2273,7 +2461,8 @@ export function getPropertyDailyRentEstimate(
   skills: Record<SkillId, number>,
   agentSkills?: Record<AgentSkillId, number>,
   weatherRentMultiplier: number = 1,
-  collectionMultiplier: number = 1
+  collectionMultiplier: number = 1,
+  isVip: boolean = false
 ): number {
   const amenityLevels = Object.values(prop.amenities).reduce((a, b) => a + b, 0);
   const innovatorBonus = 1 + (skills.innovator ?? 0) * 0.12;
@@ -2285,6 +2474,7 @@ export function getPropertyDailyRentEstimate(
       : 1;
   const rareBonus = prop.isLegendary ? 1.75 : prop.isRare ? 1.45 : 1;
   const amenityBonus = 1 + amenityLevels * 0.18;
+  const vipBonus = isVip ? 1.25 : 1;
   const effectiveVal = getPropertyEffectiveValuation(prop);
   const stakeRatio = prop.ownedPercent / 100;
   return Math.round(
@@ -2298,7 +2488,8 @@ export function getPropertyDailyRentEstimate(
       radarBonus *
       rareBonus *
       weatherRentMultiplier *
-      collectionMultiplier
+      collectionMultiplier *
+      vipBonus
   );
 }
 
@@ -2330,8 +2521,26 @@ export function getAmenityUpgradeCost(prop: OwnedProperty, amenityId: AmenityId)
   return Math.round(prop.baseValuation * def.baseCostRatio * (1 + currentLvl * 0.65));
 }
 
+export function computePropertyWealth(state: Pick<TycoonState, 'properties'>): number {
+  return state.properties.reduce((sum, p) => sum + getPropertyStakeValue(p), 0);
+}
+
+export function getLeaderboardWealth(entry: {
+  propertyWealth?: number;
+  propertiesSummary?: Array<{ value: number }>;
+  netWorth: number;
+}): number {
+  if (typeof entry.propertyWealth === 'number' && Number.isFinite(entry.propertyWealth)) {
+    return Math.max(0, entry.propertyWealth);
+  }
+  if (Array.isArray(entry.propertiesSummary) && entry.propertiesSummary.length > 0) {
+    return entry.propertiesSummary.reduce((s, p) => s + (p.value || 0), 0);
+  }
+  return Math.max(0, entry.netWorth - STARTING_CASH);
+}
+
 export function computeNetWorth(state: TycoonState): number {
-  const portfolioVal = state.properties.reduce((sum, p) => sum + getPropertyStakeValue(p), 0);
+  const portfolioVal = computePropertyWealth(state);
   return state.cash + portfolioVal;
 }
 
@@ -2387,7 +2596,8 @@ export function getPortfolioCashflowBreakdown(
       state.skills,
       state.agentSkills,
       weatherRentMultiplier,
-      setBonus.bonusMultiplier
+      setBonus.bonusMultiplier,
+      isVipActive(state)
     );
 
     baseDailyRent += rawBase;

@@ -27,6 +27,8 @@ interface OnlinePlayer {
   frameId?: string;
   archetype?: 'agresif' | 'kolektor' | 'spekulan' | 'sultan';
   netWorth: number;
+  propertyWealth?: number;
+  isDeveloper?: boolean;
   level: number;
   agentLevel: number;
   lat: number;
@@ -36,6 +38,13 @@ interface OnlinePlayer {
   totalRentCollected?: number;
   propertiesSummary?: PropertySummary[];
   isBot?: boolean;
+}
+
+function getPlayerPropertyWealth(p: Pick<OnlinePlayer, 'propertyWealth' | 'netWorth'>): number {
+  if (typeof p.propertyWealth === 'number' && Number.isFinite(p.propertyWealth)) {
+    return Math.max(0, p.propertyWealth);
+  }
+  return Math.max(0, p.netWorth - 50000);
 }
 
 interface SharedShareholder {
@@ -297,6 +306,7 @@ function seedBotsForSeason() {
       frameId,
       archetype,
       netWorth: startWorth,
+      propertyWealth: Math.max(10000, startWorth - 50000),
       level: computeLevel(startWorth),
       agentLevel: 1 + (i % 5),
       lat: hub.lat + ((i % 9) - 4) * 0.002,
@@ -365,10 +375,13 @@ seedSharedAuctionsIfNeeded();
 function getWorldSnapshot() {
   const all = Array.from(players.values());
   const humans = all.filter((p) => !p.isBot);
-  const bots = all.filter((p) => p.isBot).sort((a, b) => b.netWorth - a.netWorth);
+  const bots = all
+    .filter((p) => p.isBot)
+    .sort((a, b) => getPlayerPropertyWealth(b) - getPlayerPropertyWealth(a));
   const humanIds = new Set(humans.map((h) => h.id));
-  const combined = [...humans, ...bots.filter((b) => !humanIds.has(b.id))]
-    .sort((a, b) => b.netWorth - a.netWorth);
+  const combined = [...humans, ...bots.filter((b) => !humanIds.has(b.id))].sort(
+    (a, b) => getPlayerPropertyWealth(b) - getPlayerPropertyWealth(a)
+  );
   const top100 = combined.slice(0, 100);
   const top100Ids = new Set(top100.map((p) => p.id));
   const extraHumans = humans.filter((h) => !top100Ids.has(h.id));
@@ -404,13 +417,15 @@ function broadcast(wss: WebSocketServer, data: unknown) {
 
 function triggerSeasonReset(wss: WebSocketServer) {
   const now = Date.now();
-  const ranked = Array.from(players.values()).sort((a, b) => b.netWorth - a.netWorth);
+  const ranked = Array.from(players.values()).sort(
+    (a, b) => getPlayerPropertyWealth(b) - getPlayerPropertyWealth(a)
+  );
   const winners = ranked.slice(0, 3).map((p, idx) => ({
     rank: idx + 1,
     id: p.id,
     name: p.name,
     avatarId: p.avatarId,
-    netWorth: p.netWorth,
+    netWorth: getPlayerPropertyWealth(p),
     rewardCash: idx === 0 ? 150000 : idx === 1 ? 85000 : 45000,
     rewardCoins: idx === 0 ? 80 : idx === 1 ? 45 : 25,
     rewardDiamonds: idx === 0 ? 35 : idx === 1 ? 20 : 10,
@@ -421,6 +436,7 @@ function triggerSeasonReset(wss: WebSocketServer) {
     const winnerPlayer = players.get(w.id);
     if (winnerPlayer && winnerPlayer.isBot) {
       winnerPlayer.netWorth += w.rewardCash;
+      winnerPlayer.propertyWealth = getPlayerPropertyWealth(winnerPlayer) + Math.round(w.rewardCash * 0.5);
     }
   }
   sharedAuctions = [];
@@ -460,7 +476,11 @@ async function startServer() {
       : list.filter((p) => !p.isBot);
     res.json({
       players: matches
-        .sort((a, b) => Number(Boolean(a.isBot)) - Number(Boolean(b.isBot)) || b.netWorth - a.netWorth)
+        .sort(
+          (a, b) =>
+            Number(Boolean(a.isBot)) - Number(Boolean(b.isBot)) ||
+            getPlayerPropertyWealth(b) - getPlayerPropertyWealth(a)
+        )
         .slice(0, 60),
     });
   });
@@ -486,6 +506,13 @@ async function startServer() {
           const propsSummary = Array.isArray(payload.propertiesSummary)
             ? (payload.propertiesSummary as PropertySummary[]).slice(0, 12)
             : [];
+          const summaryWealth = propsSummary.reduce((s, p) => s + Number(p.value || 0), 0);
+          const propertyWealth =
+            typeof payload.propertyWealth === 'number' && Number.isFinite(payload.propertyWealth)
+              ? Math.max(0, Math.round(payload.propertyWealth))
+              : summaryWealth > 0
+                ? summaryWealth
+                : Math.max(0, netWorth - 50000);
           players.set(id, {
             id,
             friendCode: payload.friendCode ? String(payload.friendCode).slice(0, 24) : undefined,
@@ -493,6 +520,8 @@ async function startServer() {
             avatarId: String(payload.avatarId || 'male_1'),
             frameId: payload.frameId ? String(payload.frameId) : 'bronze',
             netWorth,
+            propertyWealth,
+            isDeveloper: Boolean(payload.isDeveloper),
             level: computeLevel(netWorth),
             agentLevel: Math.max(1, Number(payload.agentLevel || 1)),
             lat: Number(payload.lat || -6.1754),
@@ -863,6 +892,7 @@ async function startServer() {
             (540 + p.netWorth * 0.0032 + Math.random() * 1650) * mult * upgradeBoost
           );
           p.netWorth += delta;
+          p.propertyWealth = getPlayerPropertyWealth(p) + Math.round(delta * 0.85);
           p.level = computeLevel(p.netWorth);
           p.agentLevel = Math.max(p.agentLevel, Math.min(25, 1 + Math.floor(p.level / 1.3)));
           p.totalRentCollected = (p.totalRentCollected || 0) + Math.round(delta * 0.68);
@@ -873,8 +903,8 @@ async function startServer() {
           allBots.push(p);
         }
       }
-      // Promosikan bingkai bot secara dinamis sesuai peringkat kekayaan
-      allBots.sort((a, b) => b.netWorth - a.netWorth);
+      // Promosikan bingkai bot secara dinamis sesuai peringkat kekayaan properti
+      allBots.sort((a, b) => getPlayerPropertyWealth(b) - getPlayerPropertyWealth(a));
       allBots.forEach((b, idx) => {
         b.frameId =
           idx === 0
@@ -898,6 +928,7 @@ async function startServer() {
         const pick = allBots[Math.floor(Math.random() * Math.min(30, allBots.length))];
         const prop = SEED_PROPS[Math.floor(Math.random() * SEED_PROPS.length)];
         pick.propertiesCount = Math.min(24, (pick.propertiesCount || 1) + 1);
+        pick.propertyWealth = getPlayerPropertyWealth(pick) + Math.round(prop.value * 0.25);
         if (pick.propertiesSummary && !pick.propertiesSummary.some((s) => s.name === prop.name)) {
           pick.propertiesSummary = [prop, ...pick.propertiesSummary].slice(0, 10);
         }

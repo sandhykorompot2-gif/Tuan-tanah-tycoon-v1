@@ -46,6 +46,7 @@ import { getAvatarById } from '../tycoon/avatars';
 import {
   buildVenueFromPlace,
   buildVenueShareholders,
+  calculateTerritorySharePurchase,
   computeSkipDiamondCost,
   deriveVenueEconomics,
   distanceMeters,
@@ -64,9 +65,11 @@ import {
   getPropertyTotalCards,
   getScanRadiusMeters,
   getTerritoryShareCardCost,
+  getTerritoryShareCardRatePerPct,
   getWeatherModifiers,
   isAgentInCountryCapital,
   isLikelyOcean,
+  isVipActive,
   WORLD_CITY_HUBS,
   WORLD_TERRITORIES,
 } from '../tycoon/economy';
@@ -89,7 +92,6 @@ import {
   PropertyHeroArt,
   SharePrinterCardVisual,
 } from './LandlordPropertyVisuals';
-import { triggerWarpTrail } from './NeonParticleLayer';
 import { PropertyTrendPanel } from './PropertyTrendPanel';
 import { WeatherParticleOverlay } from './WeatherParticleOverlay';
 
@@ -229,7 +231,7 @@ function GoogleMapsEngine({
         title={`Agen ${state.playerName} (Lv.${state.agentLevel})`}
       >
         <div ref={agentMarkerRef} className="relative flex flex-col items-center">
-          <div className={state.agentTravel ? 'animate-pulse scale-110 transition-transform' : ''}>
+          <div>
             <FramedAvatar
               avatarId={state.avatarId}
               frameId={state.frameId}
@@ -292,12 +294,15 @@ function GoogleMapsEngine({
             >
               <div
                 style={shouldPop ? { animationDelay: `${(idx % 8) * 45}ms` } : undefined}
-                className={`cursor-pointer transition-transform hover:scale-110 ${
+                className={`prop-3d-stage cursor-pointer ${
                   shouldPop ? 'animate-marker-pop' : ''
-                } ${
-                  isSelected ? 'scale-115 drop-shadow-[0_0_14px_rgba(34,211,238,0.95)]' : ''
                 }`}
               >
+                <div
+                  className={`prop-3d-marker ${
+                    isSelected ? 'prop-3d-marker-selected scale-115' : ''
+                  }`}
+                >
                 <HexPropertyBadge
                   category={v.category}
                   isOwned={Boolean(owned)}
@@ -311,6 +316,7 @@ function GoogleMapsEngine({
                   badgeText={owned ? `${owned.ownedPercent.toFixed(0)}%` : undefined}
                   size="sm"
                 />
+                </div>
               </div>
             </AdvancedMarker>
           );
@@ -467,42 +473,6 @@ export function BuyPropertiesMap({
       });
     }
   }, [venues]);
-
-  // Efek jejak partikel 'warp-speed' di belakang Agen saat terbang antar lokasi
-  useEffect(() => {
-    const tr = state.agentTravel;
-    if (!tr) return;
-
-    const dLng = tr.targetLng - tr.fromLng;
-    const dLat = -(tr.targetLat - tr.fromLat); // arah layar Y terbalik terhadap lintang
-    const len = Math.hypot(dLng, dLat) || 1;
-    const trailVx = -(dLng / len) * 6.5;
-    const trailVy = -(dLat / len) * 6.5;
-
-    const timer = window.setInterval(() => {
-      const el = agentMarkerRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      if (
-        rect.right < 0 ||
-        rect.left > window.innerWidth ||
-        rect.bottom < 0 ||
-        rect.top > window.innerHeight
-      ) {
-        return;
-      }
-      triggerWarpTrail(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-        trailVx,
-        trailVy,
-        3
-      );
-    }, 65);
-
-    return () => clearInterval(timer);
-  }, [state.agentTravel]);
 
   // Pelacakan GPS Pemain Real-Time (berjalan di dunia nyata menggerakkan ikon Pemain secara langsung)
   useEffect(() => {
@@ -1071,7 +1041,7 @@ export function BuyPropertiesMap({
       ref={mapContainerRef}
       className={
         isFullMapView
-          ? 'fixed inset-0 top-[44px] z-20 bg-[#081748]'
+          ? 'fixed inset-0 top-[54px] sm:top-[58px] z-20 bg-[#081748]'
           : 'rounded-2xl overflow-hidden border border-cyan-400/40 bg-[#081748] h-[390px] sm:h-[460px] lg:h-[600px] relative shadow-[0_0_24px_rgba(6,182,212,0.16)]'
       }
     >
@@ -1125,7 +1095,7 @@ export function BuyPropertiesMap({
       />
 
       {/* Efek Partikel Cuaca Lokasi Real-Time */}
-      <WeatherParticleOverlay condition={weatherInfo.condition} />
+      {!state.batterySaverEnabled && <WeatherParticleOverlay condition={weatherInfo.condition} />}
 
       {/* Kontrol Zoom Ringkas (+/-) agar tidak menutupi peta maupun tombol bawah */}
       <div
@@ -1556,7 +1526,7 @@ export function BuyPropertiesMap({
                         key={terr.placeId}
                         type="button"
                         onClick={() => openVenueSheet(terr)}
-                        className="neon-card w-full text-left px-3 py-2.5 bg-[#0D1E54]/85 hover:bg-[#162C6E]/90 transition-colors cursor-pointer flex items-center justify-between gap-2.5"
+                        className="neon-card prop-3d-list-card w-full text-left px-3 py-2.5 bg-[#0D1E54]/85 hover:bg-[#162C6E]/90 transition-colors cursor-pointer flex items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <HexPropertyBadge
@@ -1610,9 +1580,9 @@ export function BuyPropertiesMap({
                             {formatMoney(terr.valuation)}
                           </div>
                           <div className="font-mono text-[9px] text-cyan-300 flex items-center justify-end gap-0.5">
-                            <span>Kas + {getTerritoryShareCardCost(terr.territoryTier, 10)}</span>
+                            <span>Kas + {getTerritoryShareCardCost(terr.territoryTier, 1).toLocaleString('id-ID')}</span>
                             <Printer className="w-2.5 h-2.5" />
-                            <span>/10%</span>
+                            <span>/1%</span>
                           </div>
                         </div>
                       </button>
@@ -1653,7 +1623,7 @@ export function BuyPropertiesMap({
                         key={v.placeId}
                         type="button"
                         onClick={() => openVenueSheet(v)}
-                        className="neon-card w-full text-left px-3 py-2 bg-[#0D1E54]/85 hover:bg-[#162C6E]/90 transition-colors cursor-pointer flex items-center justify-between gap-2.5"
+                        className="neon-card prop-3d-list-card w-full text-left px-3 py-2 bg-[#0D1E54]/85 hover:bg-[#162C6E]/90 transition-colors cursor-pointer flex items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <HexPropertyBadge
@@ -1720,9 +1690,9 @@ export function BuyPropertiesMap({
                           </div>
                           {v.territoryTier && (
                             <div className="font-mono text-[9px] text-cyan-300 flex items-center justify-end gap-0.5">
-                              <span>+{getTerritoryShareCardCost(v.territoryTier, 10)}</span>
+                              <span>+{getTerritoryShareCardCost(v.territoryTier, 1).toLocaleString('id-ID')}</span>
                               <Printer className="w-2.5 h-2.5" />
-                              <span>/10%</span>
+                              <span>/1%</span>
                             </div>
                           )}
                         </div>
@@ -1849,25 +1819,40 @@ function VenuePurchaseModal({
   const effectiveShare = maxSelectable >= 1 ? Math.max(1, Math.min(maxSelectable, shareToBuy)) : 0;
 
   const discount = getAgentNegotiatorDiscount(state.agentSkills);
-  const priceMultiplier = 1.0 * (1 - discount);
-  const cost =
-    effectiveShare > 0 ? Math.round(((venue.valuation * effectiveShare) / 100) * priceMultiplier) : 0;
+  const shareCalc = calculateTerritorySharePurchase({
+    valuation: venue.valuation,
+    territoryTier: venue.territoryTier,
+    sharePercent: effectiveShare,
+    availableSharePercent: maxSelectable,
+    negotiatorDiscountRate: discount,
+    playerCash: state.cash,
+    playerShareCards: state.shareCards ?? 0,
+  });
+  const cost = shareCalc.cashCost;
   const share10 = maxSelectable >= 1 ? Math.min(10, maxSelectable) : 0;
-  const cost10 =
-    share10 > 0 ? Math.round(((venue.valuation * share10) / 100) * priceMultiplier) : 0;
+  const share10Calc = calculateTerritorySharePurchase({
+    valuation: venue.valuation,
+    territoryTier: venue.territoryTier,
+    sharePercent: share10,
+    availableSharePercent: maxSelectable,
+    negotiatorDiscountRate: discount,
+    playerCash: state.cash,
+    playerShareCards: state.shareCards ?? 0,
+  });
+  const cost10 = share10Calc.cashCost;
 
   const isRare = Boolean(venue.isRare || venue.isLegendary || venue.territoryTier);
   const requiresShareCards = Boolean(venue.territoryTier);
-  const shareCardCost =
-    requiresShareCards && effectiveShare > 0
-      ? getTerritoryShareCardCost(venue.territoryTier, effectiveShare)
-      : 0;
-  const shareCardCost10 =
-    requiresShareCards && share10 > 0
-      ? getTerritoryShareCardCost(venue.territoryTier, share10)
-      : 0;
+  const shareCardCost = shareCalc.shareCardCost;
+  const shareCardCost10 = share10Calc.shareCardCost;
+  const territoryRatePerPct = getTerritoryShareCardRatePerPct(venue.territoryTier);
 
-  const paperworkSec = getPaperworkSeconds(state.skills, venue.valuation, venue.territoryTier);
+  const paperworkSec = getPaperworkSeconds(
+    state.skills,
+    venue.valuation,
+    venue.territoryTier,
+    isVipActive(state)
+  );
   const busyLawyers = state.properties.filter((p) => p.paperworkRemainingSec > 0).length;
   const lawyersFull = !owned && busyLawyers >= state.lawyersCount;
   const capitalCheck = isAgentInCountryCapital(liveAgentPos.lat, liveAgentPos.lng, venue);
@@ -1877,8 +1862,7 @@ function VenuePurchaseModal({
     !isFullyOwnedNoOpen &&
     !needsCapitalTravel &&
     !lawyersFull &&
-    state.cash >= cost &&
-    (state.shareCards ?? 0) >= shareCardCost &&
+    shareCalc.canAfford &&
     !slotsFull &&
     maxSelectable >= 1;
   const canBuy10 =
@@ -1886,8 +1870,7 @@ function VenuePurchaseModal({
     !needsCapitalTravel &&
     !lawyersFull &&
     maxSelectable >= 1 &&
-    state.cash >= cost10 &&
-    (state.shareCards ?? 0) >= shareCardCost10 &&
+    share10Calc.canAfford &&
     !slotsFull;
 
   const upgradeCount = owned
@@ -2193,7 +2176,7 @@ function VenuePurchaseModal({
                     </span>
                     {requiresShareCards && shareCardCost > 0 && (
                       <span className="inline-flex items-center gap-0.5 text-cyan-300">
-                        <span>+ {shareCardCost}</span>
+                        <span>+ {shareCardCost.toLocaleString('id-ID')}</span>
                         <Printer className="w-3.5 h-3.5 text-cyan-400" />
                       </span>
                     )}
@@ -2224,45 +2207,65 @@ function VenuePurchaseModal({
                 className="w-full accent-emerald-400 cursor-pointer h-1.5"
               />
 
-              {/* Pintasan Beli / Jual 10% */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={!canBuy10}
-                  onClick={() => onConfirmBuy(share10)}
-                  className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/30 disabled:opacity-35 cursor-pointer"
-                >
-                  Beli {share10.toFixed(0)}% ({formatMoney(cost10)}
-                  {requiresShareCards && shareCardCost10 > 0 ? ` + ${shareCardCost10} Kartu` : ''})
-                </button>
-                <button
-                  type="button"
-                  disabled={myPct <= 0}
-                  onClick={onQuickSell10}
-                  className="min-h-[34px] px-2 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-300 text-[10px] font-bold hover:bg-rose-500/30 disabled:opacity-35 cursor-pointer"
-                >
-                  Jual {myPct > 0 && myPct < 10 ? `${myPct.toFixed(0)}%` : '10%'}
-                </button>
-              </div>
-
-              {slotsFull && (
-                <div className="text-[10px] text-rose-300 font-semibold text-center">
-                  Slot properti penuh. Tingkatkan Skill Tuan Tanah.
+              {requiresShareCards && (
+                <div className="rounded-lg bg-[#0D1E54]/90 border border-cyan-400/25 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[9.5px]">
+                  <div className="text-blue-200">
+                    Tarif Wilayah: <strong className="text-cyan-300 font-mono">{territoryRatePerPct.toLocaleString('id-ID')} Kartu / 1%</strong>
+                    <div className="text-[9px] text-blue-200/75">
+                      Maks bisa dibeli: <strong className="text-emerald-300 font-mono">{shareCalc.maxPurchasablePct}%</strong> (Kas &amp; Kartu Anda)
+                    </div>
+                  </div>
+                  {shareCalc.maxPurchasablePct >= 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeShare(shareCalc.maxPurchasablePct)}
+                      className="px-2 py-1 rounded bg-cyan-400/20 border border-cyan-400/45 text-cyan-200 font-mono font-bold hover:bg-cyan-400/30 cursor-pointer shrink-0"
+                    >
+                      Maks {shareCalc.maxPurchasablePct}%
+                    </button>
+                  )}
                 </div>
               )}
 
-              <button
-                type="button"
-                disabled={!canAfford}
-                onClick={() => onConfirmBuy(effectiveShare)}
-                className="w-full min-h-[42px] rounded-full bg-gradient-to-r from-emerald-300 via-emerald-400 to-teal-400 text-slate-950 font-display font-extrabold text-xs tracking-wide uppercase hover:brightness-105 disabled:from-slate-600 disabled:to-slate-700 disabled:text-slate-300 disabled:shadow-none transition-all cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.5)]"
-              >
-                {lawyersFull
-                  ? 'PENGACARA PENUH (SEWA DI TOKO)'
-                  : state.cash < cost
-                    ? `KAS KURANG (${formatMoney(cost)})`
-                    : (state.shareCards ?? 0) < shareCardCost
-                      ? `KARTU SAHAM KURANG (${shareCardCost} Kartu)`
+              {/* Pintasan Beli / Jual 10% */}
+              <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!canBuy10}
+                    onClick={() => onConfirmBuy(share10)}
+                    className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/30 disabled:opacity-35 cursor-pointer"
+                  >
+                    Beli {share10.toFixed(0)}% ({formatMoney(cost10)}
+                    {requiresShareCards && shareCardCost10 > 0 ? ` + ${shareCardCost10.toLocaleString('id-ID')} Kartu` : ''})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={myPct <= 0}
+                    onClick={onQuickSell10}
+                    className="min-h-[34px] px-2 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-300 text-[10px] font-bold hover:bg-rose-500/30 disabled:opacity-35 cursor-pointer"
+                  >
+                    Jual {myPct > 0 && myPct < 10 ? `${myPct.toFixed(0)}%` : '10%'}
+                  </button>
+                </div>
+
+                {slotsFull && (
+                  <div className="text-[10px] text-rose-300 font-semibold text-center">
+                    Slot properti penuh. Tingkatkan Skill Tuan Tanah.
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!canAfford}
+                  onClick={() => onConfirmBuy(effectiveShare)}
+                  className="w-full min-h-[42px] rounded-full bg-gradient-to-r from-emerald-300 via-emerald-400 to-teal-400 text-slate-950 font-display font-extrabold text-xs tracking-wide uppercase hover:brightness-105 disabled:from-slate-600 disabled:to-slate-700 disabled:text-slate-300 disabled:shadow-none transition-all cursor-pointer shadow-[0_0_18px_rgba(16,185,129,0.5)]"
+                >
+                  {lawyersFull
+                    ? 'PENGACARA PENUH (SEWA DI TOKO)'
+                    : state.cash < cost
+                      ? `KAS KURANG (${formatMoney(cost)})`
+                      : (state.shareCards ?? 0) < shareCardCost
+                        ? `KARTU SAHAM KURANG (${shareCardCost.toLocaleString('id-ID')} Kartu)`
                       : requiresShareCards && shareCardCost > 0
                         ? `BELI (${formatMoney(cost)} + ${shareCardCost} Kartu)`
                         : `BELI ${effectiveShare}% SAHAM`}

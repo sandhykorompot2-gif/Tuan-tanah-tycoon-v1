@@ -1,6 +1,24 @@
-import { Clock, Coins, Flame, Gem, Globe, Music, Plus, Settings, Wallet, WifiOff } from 'lucide-react';
+import {
+  Clock,
+  Coins,
+  Crown,
+  Flame,
+  Gem,
+  Globe,
+  Music,
+  Plus,
+  Settings,
+  Wallet,
+  WifiOff,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { computeLevelProgress, computeNetWorth, formatCountdown } from '../tycoon/economy';
+import {
+  computeLevelProgress,
+  computeNetWorth,
+  computePropertyWealth,
+  formatCountdown,
+  isVipActive,
+} from '../tycoon/economy';
 import { TycoonState } from '../tycoon/types';
 import { AnimatedNumber } from './AnimatedNumber';
 import { FramedAvatar } from './FramedAvatar';
@@ -9,6 +27,7 @@ import { PWAInstallButton } from './PWAInstallBanner';
 interface TycoonHeaderProps {
   state: TycoonState;
   wsConnected: boolean;
+  isDeveloper?: boolean;
   onToggleMusic: () => void;
   onOpenSettings: () => void;
   onOpenSelfProfile: () => void;
@@ -20,6 +39,7 @@ interface TycoonHeaderProps {
 export function TycoonHeader({
   state,
   wsConnected,
+  isDeveloper = false,
   onToggleMusic,
   onOpenSettings,
   onOpenSelfProfile,
@@ -28,6 +48,7 @@ export function TycoonHeader({
   onQuickSkillsJump,
 }: TycoonHeaderProps) {
   const netWorth = computeNetWorth(state);
+  const propertyWealth = computePropertyWealth(state);
   const { level } = computeLevelProgress(netWorth);
   const [now, setNow] = useState(() => new Date());
 
@@ -47,16 +68,18 @@ export function TycoonHeader({
     Math.ceil(((state.propertyFeverEndsAt ?? 0) - now.getTime()) / 1000)
   );
   const isFeverActive = feverRemainingSec > 0;
+  const vipActive = isVipActive(state, now.getTime());
 
   return (
-    <header className="sticky top-0 z-30 bg-gradient-to-b from-[#0A1A4E]/98 to-[#07143C]/95 backdrop-blur-md border-b border-cyan-400/25 px-2.5 sm:px-6 py-1.5 shadow-[0_6px_22px_rgba(2,6,23,0.65)]">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-1.5">
-        {/* Kiri: Foto Profil 3D + Bingkai + Level & Jam Dunia Nyata */}
+    <header className="sticky top-0 z-[70] bg-gradient-to-b from-[#0A1A4E]/98 to-[#07143C]/95 backdrop-blur-md border-b border-cyan-400/25 px-2 sm:px-6 py-1.5 shadow-[0_6px_22px_rgba(2,6,23,0.65)]">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-1 sm:gap-2">
+        {/* Kiri: Foto Profil 3D + Bingkai + Level & VIP */}
         <button
           type="button"
           onClick={onOpenSelfProfile}
           title="Lihat Profil Lengkap Pemain"
-          className="flex items-center gap-2 min-w-0 group cursor-pointer text-left"
+          aria-label="Buka Profil Pemain"
+          className="flex items-center gap-2 shrink-0 min-w-[36px] min-h-[36px] group cursor-pointer text-left"
         >
           <div className="relative shrink-0 group-hover:scale-105 transition-transform">
             <FramedAvatar
@@ -64,10 +87,16 @@ export function TycoonHeader({
               frameId={state.frameId}
               alt={state.playerName}
               size="sm"
+              isDeveloper={isDeveloper}
             />
             <span className="absolute -bottom-1 -right-1 z-[3] px-1 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-mono font-extrabold text-[8px] leading-none shadow border border-slate-950">
               {level}
             </span>
+            {vipActive && (
+              <span className="sm:hidden absolute -top-1 -right-1 z-[3] w-4 h-4 rounded-full bg-gradient-to-br from-yellow-300 to-amber-500 text-slate-950 flex items-center justify-center shadow border border-slate-950">
+                <Crown className="w-2.5 h-2.5" />
+              </span>
+            )}
           </div>
 
           <div className="min-w-0 hidden sm:block">
@@ -75,6 +104,12 @@ export function TycoonHeader({
               <span className="font-display font-bold text-xs text-white truncate max-w-[115px]">
                 {state.playerName}
               </span>
+              {vipActive && (
+                <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 shadow">
+                  <Crown className="w-2.5 h-2.5" />
+                  <span>VIP</span>
+                </span>
+              )}
               <span
                 className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                   state.onlineMode
@@ -99,30 +134,23 @@ export function TycoonHeader({
               )}
             </div>
             <div className="font-mono text-[9px] text-cyan-300/90 tabular-nums">
-              Agen Lv.{state.agentLevel} · Kekayaan <AnimatedNumber value={netWorth} />
+              Agen Lv.{state.agentLevel} · Aset Properti <AnimatedNumber value={propertyWealth} />
             </div>
           </div>
         </button>
 
-        {/* Kanan: Fever Mobile + 3 Mata Uang 3D + Jam Mobile + Instal + Musik + Pengaturan */}
-        <div className="flex items-center gap-1 sm:gap-1.5 ml-auto">
+        {/* Kanan: Fever Mobile + 3 Mata Uang 3D + Musik + Pengaturan */}
+        <div className="flex items-center gap-1 sm:gap-1.5 ml-auto min-w-0">
           {isFeverActive && (
-            <div className="sm:hidden flex items-center gap-0.5 bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-extrabold shadow animate-pulse tabular-nums">
+            <div className="sm:hidden flex items-center gap-0.5 bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-extrabold shadow animate-pulse tabular-nums shrink-0">
               <Flame className="w-2.5 h-2.5" />
-              <span>2X {feverRemainingSec}d</span>
+              <span>2X</span>
             </div>
           )}
 
-          {!isFeverActive && (
-            <div className="sm:hidden flex items-center gap-0.5 bg-[#102566] border border-cyan-400/30 rounded-full px-1.5 py-0.5 font-mono text-[9px] text-cyan-200 tabular-nums">
-              <Clock className="w-2.5 h-2.5 text-cyan-400" />
-              <span>{worldClock.slice(0, 5)}</span>
-            </div>
-          )}
-
-          <div className="flex items-center gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-blue-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)]">
+          <div className="flex items-center gap-0.5 sm:gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-blue-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)] min-w-0">
             <Wallet className="w-3 h-3 text-emerald-400 shrink-0" />
-            <span className="font-mono text-[10px] sm:text-xs font-bold text-white tabular-nums">
+            <span className="font-mono text-[10px] sm:text-xs font-bold text-white tabular-nums truncate max-w-[66px] sm:max-w-none">
               <AnimatedNumber value={state.cash} showDelta />
             </span>
             <button
@@ -135,7 +163,7 @@ export function TycoonHeader({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-fuchsia-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)]">
+          <div className="flex items-center gap-0.5 sm:gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-fuchsia-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)] shrink-0">
             <Gem className="w-3 h-3 text-fuchsia-400 shrink-0" />
             <span className="font-mono text-[10px] sm:text-xs font-bold text-fuchsia-200 tabular-nums">
               {state.diamonds.toLocaleString('id-ID')}
@@ -150,7 +178,7 @@ export function TycoonHeader({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-amber-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)]">
+          <div className="flex items-center gap-0.5 sm:gap-1 bg-gradient-to-b from-[#152D75] to-[#0D1E54] border border-amber-400/40 rounded-full pl-1.5 pr-0.5 py-0.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.12),0_3px_8px_rgba(2,6,23,0.45)] shrink-0">
             <Coins className="w-3 h-3 text-amber-400 shrink-0" />
             <span className="font-mono text-[10px] sm:text-xs font-bold text-amber-200 tabular-nums">
               {Math.round(state.coins).toLocaleString('id-ID')}
@@ -185,9 +213,9 @@ export function TycoonHeader({
             type="button"
             onClick={onOpenSettings}
             aria-label="Buka Pengaturan"
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#102566] border border-blue-400/35 text-blue-100 hover:border-cyan-400 flex items-center justify-center cursor-pointer shrink-0 shadow"
+            className="w-8 h-8 rounded-full bg-[#102566] border border-blue-400/35 text-blue-100 hover:border-cyan-400 flex items-center justify-center cursor-pointer shrink-0 shadow"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-4 h-4" />
           </button>
         </div>
       </div>

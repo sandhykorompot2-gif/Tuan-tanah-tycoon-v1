@@ -29,16 +29,23 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
 
+    function isVerifiedDeveloper() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email == 'sandhykorompot2@gmail.com';
+    }
+
     function hasExactPlayerDirectoryKeys(data) {
       return data.keys().hasAll([
-          'uid', 'playerId', 'friendCode', 'name', 'nameLower',
-          'avatarId', 'frameId', 'netWorth', 'level', 'agentLevel',
+          'uid', 'playerId', 'friendCode', 'emailHash', 'name', 'nameLower',
+          'avatarId', 'frameId', 'netWorth', 'propertyWealth', 'isDeveloper', 'level', 'agentLevel',
           'lat', 'lng', 'propertiesCount', 'totalRentCollected',
           'isOnline', 'isPublic', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'playerId', 'friendCode', 'name', 'nameLower',
-          'avatarId', 'frameId', 'netWorth', 'level', 'agentLevel',
+          'uid', 'playerId', 'friendCode', 'emailHash', 'name', 'nameLower',
+          'avatarId', 'frameId', 'netWorth', 'propertyWealth', 'isDeveloper', 'level', 'agentLevel',
           'lat', 'lng', 'propertiesCount', 'totalRentCollected',
           'isOnline', 'isPublic', 'createdAt', 'updatedAt'
         ]);
@@ -49,11 +56,14 @@ service cloud.firestore {
         data.uid is string && data.uid == uid &&
         isValidId(data.playerId) &&
         data.friendCode is string && data.friendCode.size() >= 3 && data.friendCode.size() <= 24 && data.friendCode.matches('^[A-Z0-9\\-]+$') &&
+        data.emailHash is string && data.emailHash.matches('^([a-f0-9]{64})?$') &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
         data.nameLower is string && data.nameLower.size() >= 1 && data.nameLower.size() <= 32 &&
         data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32 &&
         data.frameId is string && data.frameId.size() >= 1 && data.frameId.size() <= 24 &&
         (data.netWorth is int || data.netWorth is float) && data.netWorth >= 0 &&
+        (data.propertyWealth is int || data.propertyWealth is float) && data.propertyWealth >= 0 &&
+        data.isDeveloper is bool && (!data.isDeveloper || isVerifiedDeveloper()) &&
         (data.level is int || data.level is float) && data.level >= 1 &&
         (data.agentLevel is int || data.agentLevel is float) && data.agentLevel >= 1 &&
         (data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90 &&
@@ -99,6 +109,32 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function hasExactGlobalChatKeys(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'senderId', 'senderName', 'senderAvatarId',
+          'senderFrameId', 'isVip', 'isDeveloper', 'isHuman', 'text', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'senderId', 'senderName', 'senderAvatarId',
+          'senderFrameId', 'isVip', 'isDeveloper', 'isHuman', 'text', 'createdAt'
+        ]);
+    }
+
+    function isValidGlobalChatMessage(data, msgId) {
+      return hasExactGlobalChatKeys(data) &&
+        isValidId(data.id) && data.id == msgId &&
+        isValidId(data.uid) && data.uid == request.auth.uid &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 32 &&
+        data.senderAvatarId is string && data.senderAvatarId.size() >= 1 && data.senderAvatarId.size() <= 32 &&
+        data.senderFrameId is string && data.senderFrameId.size() >= 1 && data.senderFrameId.size() <= 24 &&
+        data.isVip is bool &&
+        data.isDeveloper is bool && (!data.isDeveloper || isVerifiedDeveloper()) &&
+        data.isHuman is bool && data.isHuman == true &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+        data.createdAt is timestamp;
+    }
+
     match /player_directory/{uid} {
       allow get: if isValidId(uid) && (isSignedIn() || (resource != null && existing().isPublic == true));
       allow list: if existing().isPublic == true;
@@ -119,8 +155,8 @@ service cloud.firestore {
             incoming().uid == existing().uid &&
             incoming().createdAt == existing().createdAt &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'playerId', 'friendCode', 'name', 'nameLower', 'avatarId', 'frameId',
-              'netWorth', 'level', 'agentLevel', 'lat', 'lng', 'propertiesCount',
+              'playerId', 'friendCode', 'emailHash', 'name', 'nameLower', 'avatarId', 'frameId',
+              'netWorth', 'propertyWealth', 'isDeveloper', 'level', 'agentLevel', 'lat', 'lng', 'propertiesCount',
               'totalRentCollected', 'isOnline', 'isPublic', 'updatedAt'
             ])
           ) ||
@@ -180,6 +216,16 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(uid) && docId == 'save' && isVerifiedOwner(uid);
+    }
+
+    match /global_chat/{msgId} {
+      allow get, list: if isSignedIn() && existing().isHuman == true;
+      allow create: if isValidId(msgId) &&
+        isVerifiedOwner(incoming().uid) &&
+        isValidGlobalChatMessage(incoming(), msgId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(msgId) && isVerifiedOwner(existing().uid);
     }
 
     match /test/{docId} {

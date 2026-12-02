@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import { Bell, Navigation, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentGiftBoxesModal } from './components/AgentGiftBoxesModal';
+import { AuthOnboardingModal } from './components/AuthOnboardingModal';
 import { BuyPropertiesMap } from './components/BuyPropertiesMap';
 import { DashboardView } from './components/DashboardView';
 import { GameLoadingScreen } from './components/GameLoadingScreen';
@@ -21,6 +22,12 @@ import { TutorialModal } from './components/TutorialModal';
 import { TycoonHeader } from './components/TycoonHeader';
 import { TycoonNav } from './components/TycoonNav';
 import {
+  AVATAR_CATALOG,
+  FRAME_CATALOG,
+  isAvatarUnlocked,
+  isFrameUnlocked,
+} from './tycoon/avatars';
+import {
   AGENT_SKILLS_CATALOG,
   AMENITIES_CATALOG,
   BANK_EXCHANGE_PACKS,
@@ -28,6 +35,7 @@ import {
   computeAgentTravelDurationSec,
   computeLevelProgress,
   computeNetWorth,
+  computePropertyWealth,
   computeSkipDiamondCost,
   createInitialLocalRivals,
   DAILY_TARGETS_CATALOG,
@@ -49,6 +57,7 @@ import {
   getDateOffsetStr,
   getDynamicDiamondCashRate,
   getLawyerHireCost,
+  getLeaderboardWealth,
   getMarketplaceFeeRate,
   getMaxPropertySlots,
   getPaperworkSeconds,
@@ -64,25 +73,37 @@ import {
   getWeatherModifiers,
   GIFT_BOX_COOLDOWN_MS,
   isAgentInCountryCapital,
+  isDeveloperEmail,
+  isVipActive,
   PROPERTY_FEVER_DURATION_MS,
   RENT_COMBO_WINDOW_MS,
   RENT_DROP_LIFETIME_MS,
   RIVAL_PROFILES,
   SEASON_DURATION_MS,
   SHARE_CARD_PACKS,
+  shareGameInvite,
   SKILLS_CATALOG,
   STARTING_CASH,
   syncDailyTargetsDate,
   TOP_RANK_REWARDS,
   TYCOON_TASKS,
+  VIP_PACKS,
   WORLD_TERRITORIES,
 } from './tycoon/economy';
 import {
+  deleteGlobalChatMessage,
+  isFirebaseConfigured,
   loadPrivateSaveFromFirestore,
+  reloadCurrentUser,
+  resendVerificationEmail,
   searchPlayersInFirestore,
+  sendGlobalChatMessage,
+  signInWithEmail,
   signInWithGoogle,
   signOutFirebase,
+  signUpWithEmail,
   subscribeAuthState,
+  subscribeGlobalChat,
   subscribeGlobalPlayersFromFirestore,
   syncPlayerDirectoryToFirestore,
   syncPrivateSaveToFirestore,
@@ -100,6 +121,7 @@ import {
   FeedReactionType,
   FrameId,
   GiftBoxReward,
+  GlobalChatMessage,
   GlobalFeedItem,
   InspectablePlayerProfile,
   MarketNotification,
@@ -192,6 +214,7 @@ export default function App() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [giftModalOpen, setGiftModalOpen] = useState(false);
   const [arrivalLabel, setArrivalLabel] = useState('Lokasi Saat Ini');
   const [inspectedProfile, setInspectedProfile] = useState<InspectablePlayerProfile | null>(null);
@@ -199,6 +222,7 @@ export default function App() {
   // Status multiplayer online & Firebase lintas perangkat
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [firestorePlayers, setFirestorePlayers] = useState<OnlinePlayerInfo[]>([]);
+  const [globalChatMessages, setGlobalChatMessages] = useState<GlobalChatMessage[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerInfo[]>([]);
   const [totalOnlinePlayersCount, setTotalOnlinePlayersCount] = useState<number>(100);
@@ -219,6 +243,7 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const tickCounterRef = useRef(0);
   const lastCloudSyncAtRef = useRef(0);
+  const authSessionDismissedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const propertyHoldersRef = useRef(propertyHolders);
@@ -368,14 +393,18 @@ export default function App() {
       const cur = stateRef.current;
       const fcNow = cloud?.friendCode || cur.friendCode || deriveFriendCode(user.uid);
       const nw = computeNetWorth(cur);
+      const pw = computePropertyWealth(cur);
       await syncPlayerDirectoryToFirestore({
         uid: user.uid,
         playerId: cur.playerId,
         friendCode: fcNow,
+        email: user.email,
         name: cur.playerName,
         avatarId: cur.avatarId,
         frameId: cur.frameId,
         netWorth: nw,
+        propertyWealth: pw,
+        isDeveloper: isDeveloperEmail(user.email),
         level: computeLevelProgress(nw).level,
         agentLevel: cur.agentLevel,
         lat: cur.agentLat,
@@ -398,7 +427,19 @@ export default function App() {
     return unsub;
   }, [state.onlineMode]);
 
-  // Sinkron berkala status pemain ke Firestore saat sudah masuk akun Google
+  // Berlangganan Chat Global Pemain Manusia (Firestore)
+  useEffect(() => {
+    if (!firebaseUser) {
+      setGlobalChatMessages([]);
+      return;
+    }
+    const unsub = subscribeGlobalChat((messages) => {
+      setGlobalChatMessages(messages);
+    });
+    return unsub;
+  }, [firebaseUser?.uid]);
+
+  // Sinkron berkala status pemain ke Firestore saat sudah masuk akun terverifikasi
   useEffect(() => {
     if (!firebaseUser || !firebaseUser.emailVerified) return;
     const now = Date.now();
@@ -407,14 +448,18 @@ export default function App() {
 
     const fc = state.friendCode || deriveFriendCode(firebaseUser.uid);
     const nw = computeNetWorth(state);
+    const pw = computePropertyWealth(state);
     void syncPlayerDirectoryToFirestore({
       uid: firebaseUser.uid,
       playerId: state.playerId,
       friendCode: fc,
+      email: firebaseUser.email,
       name: state.playerName,
       avatarId: state.avatarId,
       frameId: state.frameId,
       netWorth: nw,
+      propertyWealth: pw,
+      isDeveloper: isDeveloperEmail(firebaseUser.email),
       level: computeLevelProgress(nw).level,
       agentLevel: state.agentLevel,
       lat: state.agentLat,
@@ -505,18 +550,23 @@ export default function App() {
               avatarId: s.avatarId,
               frameId: s.frameId,
               netWorth: computeNetWorth(s),
+              propertyWealth: computePropertyWealth(s),
+              isDeveloper: isDeveloperEmail(firebaseUser?.email),
               agentLevel: s.agentLevel,
               lat: s.agentLat,
               lng: s.agentLng,
               propertiesCount: s.properties.length,
               totalRentCollected: s.totalRentCollected,
               propertiesSummary: s.properties.slice(0, 12).map((p) => ({
+                placeId: p.placeId,
                 name: p.name,
                 category: p.category,
                 percent: p.ownedPercent,
+                valuation: p.baseValuation,
                 value: getPropertyStakeValue(p),
                 isRare: p.isRare,
                 isLegendary: p.isLegendary,
+                dailyCheckins: p.dailyCheckins,
               })),
             },
           })
@@ -756,7 +806,12 @@ export default function App() {
                     return prev;
                   }
                   const val = res.valuation || Math.round((res.offer.offerAmount * 100) / Math.max(1, res.offer.sharePercent));
-                  const pwSec = getPaperworkSeconds(prev.skills, val);
+                  const pwSec = getPaperworkSeconds(
+                    prev.skills,
+                    val,
+                    undefined,
+                    isVipActive(prev)
+                  );
                   const nextProps = existing
                     ? prev.properties.map((p) =>
                         p.placeId === res.offer.placeId
@@ -789,6 +844,8 @@ export default function App() {
                   return {
                     ...prev,
                     cash: prev.cash - res.offer.offerAmount,
+                    dailySharesBoughtToday:
+                      (prev.dailySharesBoughtToday ?? 0) + res.offer.sharePercent,
                     properties: nextProps,
                     timedRandomEvent:
                       matchEv && prev.timedRandomEvent
@@ -851,23 +908,29 @@ export default function App() {
       avatarId: state.avatarId,
       frameId: state.frameId,
       netWorth: computeNetWorth(state),
+      propertyWealth: computePropertyWealth(state),
+      isDeveloper: isDeveloperEmail(firebaseUser?.email),
       agentLevel: state.agentLevel,
       lat: state.agentLat,
       lng: state.agentLng,
       propertiesCount: state.properties.length,
       totalRentCollected: state.totalRentCollected,
       propertiesSummary: state.properties.slice(0, 12).map((p) => ({
+        placeId: p.placeId,
         name: p.name,
         category: p.category,
         percent: p.ownedPercent,
+        valuation: p.baseValuation,
         value: getPropertyStakeValue(p),
         isRare: p.isRare,
         isLegendary: p.isLegendary,
+        dailyCheckins: p.dailyCheckins,
       })),
     });
   }, [
     state.onlineMode,
     wsConnected,
+    firebaseUser?.email,
     state.playerId,
     state.friendCode,
     state.playerName,
@@ -985,6 +1048,7 @@ export default function App() {
         let autoInvestRules = prev.autoInvestRules;
         let dailyRentEarnedToday = prev.dailyRentEarnedToday ?? 0;
         let dailyPropertiesBoughtToday = prev.dailyPropertiesBoughtToday ?? 0;
+        let dailySharesBoughtToday = prev.dailySharesBoughtToday ?? 0;
         let propertyFeverEndsAt = prev.propertyFeverEndsAt ?? 0;
         let lastUpkeepWarningAt = prev.lastUpkeepWarningAt ?? 0;
         let pendingRentDrops: PendingRentDrop[] = (prev.pendingRentDrops ?? []).filter(
@@ -1060,7 +1124,9 @@ export default function App() {
                     prop,
                     prev.skills,
                     prev.agentSkills,
-                    curWeather.rentMultiplier
+                    curWeather.rentMultiplier,
+                    1,
+                    isVipActive(prev)
                   ) / 18
                 )
               );
@@ -1110,7 +1176,8 @@ export default function App() {
               prev.skills,
               prev.agentSkills,
               curWeather.rentMultiplier,
-              setBonus.bonusMultiplier
+              setBonus.bonusMultiplier,
+              isVipActive(prev)
             );
             const magnetVisitors = 1 + (prev.skills.tycoon_magnet ?? 0) * 0.1;
             const visitors = Math.max(
@@ -1221,11 +1288,13 @@ export default function App() {
             cash -= cost;
             shareCards -= shareCardCost;
             dailyPropertiesBoughtToday += 1;
+            dailySharesBoughtToday += buyPct;
             changed = true;
             const pwSec = getPaperworkSeconds(
               prev.skills,
               rule.baseValuation,
-              rule.territoryTier
+              rule.territoryTier,
+              isVipActive(prev)
             );
             if (existing) {
               properties = properties.map((p) =>
@@ -1370,20 +1439,24 @@ export default function App() {
           sortedDesc.forEach((r, idx) => {
             const nextFrame: FrameId =
               idx === 0
-                ? 'immortal'
+                ? 'divine'
                 : idx < 3
-                  ? 'cosmic'
-                  : idx < 8
-                    ? 'royal'
-                    : idx < 18
-                      ? 'diamond'
-                      : idx < 35
-                        ? 'emerald'
-                        : idx < 55
-                          ? 'gold'
-                          : idx < 78
-                            ? 'silver'
-                            : 'bronze';
+                  ? 'immortal'
+                  : idx < 6
+                    ? 'cosmic'
+                    : idx < 12
+                      ? 'royal'
+                      : idx < 20
+                        ? 'grandmaster'
+                        : idx < 32
+                          ? 'diamond'
+                          : idx < 48
+                            ? 'emerald'
+                            : idx < 65
+                              ? 'rank_gold'
+                              : idx < 82
+                                ? 'silver'
+                                : 'bronze';
             rankFrameMap.set(r.id, nextFrame);
           });
           localRivals = evolvedRivals.map((r) => ({
@@ -1539,14 +1612,14 @@ export default function App() {
           }
         }
 
-        // 6. Offline 15-minute Global Season Rewards (Top 1/2/3 rewards — aset & properti pemain tetap aman)
+        // 6. Offline 15-minute Global Season Rewards (peringkat berdasarkan total kekayaan properti yang dibeli)
         if (!prev.onlineMode && Date.now() >= prev.localSeasonEndsAt) {
           changed = true;
-          const myWorth = cash + properties.reduce((s, p) => s + getPropertyStakeValue(p), 0);
+          const myPropWealth = computePropertyWealth({ ...prev, properties });
           const allRankings = [
-            ...localRivals.map((r) => ({ id: r.id, name: r.name, netWorth: r.netWorth })),
-            { id: prev.playerId, name: prev.playerName, netWorth: myWorth },
-          ].sort((a, b) => b.netWorth - a.netWorth);
+            ...localRivals.map((r) => ({ id: r.id, name: r.name, wealth: getLeaderboardWealth(r) })),
+            { id: prev.playerId, name: prev.playerName, wealth: myPropWealth },
+          ].sort((a, b) => b.wealth - a.wealth);
 
           const myRankIdx = allRankings.findIndex((r) => r.id === prev.playerId);
           const prize = myRankIdx >= 0 && myRankIdx < 3 ? TOP_RANK_REWARDS[myRankIdx] : null;
@@ -1728,6 +1801,7 @@ export default function App() {
               }
             } else if (nextLot.highestBidder === prev.playerName) {
               totalAuctionsWon += 1;
+              dailySharesBoughtToday += nextLot.sharePercent;
               const existing = properties.find((p) => p.placeId === nextLot.placeId);
               if (existing) {
                 properties = properties.map((p) =>
@@ -1736,7 +1810,12 @@ export default function App() {
                     : p
                 );
               } else if (properties.length < getMaxPropertySlots(prev.skills)) {
-                const pwSec = getPaperworkSeconds(prev.skills, nextLot.valuation);
+                const pwSec = getPaperworkSeconds(
+                  prev.skills,
+                  nextLot.valuation,
+                  undefined,
+                  isVipActive(prev)
+                );
                 properties = [
                   ...properties,
                   {
@@ -1863,6 +1942,7 @@ export default function App() {
           dailyTargetsDate: prev.dailyTargetsDate,
           dailyRentEarnedToday,
           dailyPropertiesBoughtToday,
+          dailySharesBoughtToday,
           dailyCombosToday: prev.dailyCombosToday,
           dailyAuctionsUpgradesToday: prev.dailyAuctionsUpgradesToday,
           claimedDailyTargetIds: prev.claimedDailyTargetIds,
@@ -1906,6 +1986,13 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       touchEffectsEnabled: !prev.touchEffectsEnabled,
+    }));
+  }, []);
+
+  const handleToggleBatterySaver = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      batterySaverEnabled: !prev.batterySaverEnabled,
     }));
   }, []);
 
@@ -1985,10 +2072,23 @@ export default function App() {
   const handleLoadingComplete = useCallback(() => {
     setShowLoadingScreen(false);
     requestRealTimeGps();
+    if (isFirebaseConfigured() && !firebaseUser && !authSessionDismissedRef.current) {
+      setAuthModalOpen(true);
+      setState((prev) => ({ ...prev, authPromptSeen: true }));
+      return;
+    }
     if (!stateRef.current.tutorialCompleted) {
       setTutorialOpen(true);
     }
-  }, [requestRealTimeGps]);
+  }, [requestRealTimeGps, firebaseUser]);
+
+  const handleDismissAuthModal = useCallback(() => {
+    authSessionDismissedRef.current = true;
+    setAuthModalOpen(false);
+    if (!stateRef.current.tutorialCompleted) {
+      setTutorialOpen(true);
+    }
+  }, []);
 
   const handleCollectRentDrop = useCallback(
     (dropId: string, origin?: { x: number; y: number }) => {
@@ -2450,6 +2550,73 @@ export default function App() {
     [pushMarketNotification]
   );
 
+  const handleBuyVipPack = useCallback(
+    (packId: string) => {
+      const pack = VIP_PACKS.find((p) => p.id === packId);
+      if (!pack) return;
+      const s = stateRef.current;
+      if (s.diamonds < pack.diamondCost) {
+        pushMarketNotification(
+          'Berlian Tidak Cukup',
+          `Butuh ${pack.diamondCost} Berlian untuk mengaktifkan ${pack.label}.`,
+          'alert'
+        );
+        return;
+      }
+      tycoonSound.playLevelUp();
+      const durationMs = pack.days * 86_400_000;
+      setState((prev) => {
+        if (prev.diamonds < pack.diamondCost) return prev;
+        const baseTime = Math.max(Date.now(), prev.vipExpiresAt ?? 0);
+        return {
+          ...prev,
+          diamonds: prev.diamonds - pack.diamondCost,
+          vipExpiresAt: baseTime + durationMs,
+          activities: appendActivity(prev.activities, {
+            type: 'reward',
+            title: `Keanggotaan ${pack.label} Aktif!`,
+            detail: '+25% Sewa Properti, -20% Waktu Berkas Pengacara, & Lencana VIP.',
+            diamondsDelta: -pack.diamondCost,
+          }),
+        };
+      });
+      if (typeof window !== 'undefined') {
+        triggerNeonBurst(window.innerWidth / 2, 180, '#FBBF24', 28);
+      }
+      pushMarketNotification(
+        `${pack.label} Aktif!`,
+        'Nikmati bonus +25% Sewa, berkas 20% lebih cepat, & Mahkota VIP.',
+        'reward'
+      );
+    },
+    [pushMarketNotification]
+  );
+
+  const handleShareGame = useCallback(async () => {
+    const s = stateRef.current;
+    const fc = s.friendCode || deriveFriendCode(s.playerId);
+    const result = await shareGameInvite(s.playerName, fc);
+    if (result === 'shared') {
+      pushMarketNotification(
+        'Undangan Dibagikan!',
+        'Link permainan Tuan Tanah Tycoon berhasil dibagikan ke temanmu.',
+        'reward'
+      );
+    } else if (result === 'copied') {
+      pushMarketNotification(
+        'Link Game Disalin!',
+        `Tautan undangan & Kode Teman (${fc}) disalin ke clipboard. Tempel ke WhatsApp/grup!`,
+        'reward'
+      );
+    } else {
+      pushMarketNotification(
+        'Bagikan Link Game',
+        `Ajak teman lewat Kode Teman: ${fc}`,
+        'market'
+      );
+    }
+  }, [pushMarketNotification]);
+
   const handleReactFeed = useCallback(
     (itemId: string, reaction: FeedReactionType) => {
       const s = stateRef.current;
@@ -2669,7 +2836,12 @@ export default function App() {
             Boolean(venue.isRare),
             venue.territoryTier
           );
-        const pwSec = getPaperworkSeconds(prev.skills, venue.valuation, venue.territoryTier);
+        const pwSec = getPaperworkSeconds(
+          prev.skills,
+          venue.valuation,
+          venue.territoryTier,
+          isVipActive(prev)
+        );
         const nextProperties = existing
           ? prev.properties.map((p) =>
               p.placeId === venue.placeId
@@ -2767,6 +2939,7 @@ export default function App() {
           cash: prev.cash - cost,
           shareCards: Math.max(0, (prev.shareCards ?? 0) - shareCardCost),
           dailyPropertiesBoughtToday: (prev.dailyPropertiesBoughtToday ?? 0) + 1,
+          dailySharesBoughtToday: (prev.dailySharesBoughtToday ?? 0) + pct,
           agentLevel: xpRes.agentLevel,
           agentXp: xpRes.agentXp,
           agentSkillPoints: xpRes.agentSkillPoints,
@@ -2889,7 +3062,12 @@ export default function App() {
           target.territoryTier,
           nextBonusPct
         );
-        const pwSec = getPaperworkSeconds(prev.skills, baseValuation, target.territoryTier);
+        const pwSec = getPaperworkSeconds(
+          prev.skills,
+          baseValuation,
+          target.territoryTier,
+          isVipActive(prev)
+        );
 
         const nextProperties = existing
           ? prev.properties.map((p) =>
@@ -2942,6 +3120,7 @@ export default function App() {
         return {
           ...prev,
           shareCards: Math.max(0, (prev.shareCards ?? 0) - 1),
+          dailySharesBoughtToday: (prev.dailySharesBoughtToday ?? 0) + 10,
           properties: nextProperties,
           timedRandomEvent:
             matchTimed && prev.timedRandomEvent
@@ -3057,7 +3236,12 @@ export default function App() {
         return { ok: false, message: evalRes.reason };
       }
 
-      const pwSec = getPaperworkSeconds(s.skills, valuation, target.territoryTier);
+      const pwSec = getPaperworkSeconds(
+        s.skills,
+        valuation,
+        target.territoryTier,
+        isVipActive(s)
+      );
       const totalCards =
         target.totalCards ??
         getPropertyTotalCards(
@@ -3130,6 +3314,7 @@ export default function App() {
           ...prev,
           cash: prev.cash - offerAmount,
           dailyPropertiesBoughtToday: (prev.dailyPropertiesBoughtToday ?? 0) + 1,
+          dailySharesBoughtToday: (prev.dailySharesBoughtToday ?? 0) + sharePercent,
           properties: nextProps,
           timedRandomEvent:
             matchTimed && prev.timedRandomEvent
@@ -3878,6 +4063,8 @@ export default function App() {
           friendCode: op.friendCode || existing.friendCode,
           firebaseUid: op.firebaseUid || existing.firebaseUid,
           netWorth: Math.max(op.netWorth, existing.netWorth),
+          propertyWealth: Math.max(op.propertyWealth ?? 0, existing.propertyWealth ?? 0),
+          isDeveloper: Boolean(op.isDeveloper || existing.isDeveloper),
         });
       } else {
         byKey.set(key, op);
@@ -3887,29 +4074,118 @@ export default function App() {
   }, [onlinePlayers, firestorePlayers]);
 
   const handleSignInGoogle = useCallback(async () => {
-    try {
-      const user = await signInWithGoogle();
+    const user = await signInWithGoogle();
+    if (user) {
+      tycoonSound.playLevelUp();
+      pushMarketNotification(
+        'Akun Google Terhubung!',
+        `Selamat datang ${user.displayName || user.email || 'Tuan Tanah'}. Akun & Kode Teman Anda kini tersinkron lintas perangkat!`,
+        'reward'
+      );
+    }
+  }, [pushMarketNotification]);
+
+  const handleSignUpEmail = useCallback(
+    async (email: string, password: string, displayName: string) => {
+      const user = await signUpWithEmail(email, password, displayName);
+      if (displayName.trim()) {
+        setState((prev) => ({
+          ...prev,
+          playerName: displayName.trim().slice(0, 24),
+        }));
+      }
       if (user) {
         tycoonSound.playLevelUp();
         pushMarketNotification(
-          'Akun Google Terhubung!',
-          `Selamat datang ${user.displayName || user.email || 'Tuan Tanah'}. Akun & Kode Teman Anda kini tersinkron lintas perangkat!`,
+          'Pendaftaran Email Berhasil!',
+          `Cek inbox ${user.email} untuk klik link verifikasi agar akunmu muncul di pencarian teman.`,
           'reward'
         );
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal masuk Google';
-      if (!msg.includes('popup-closed-by-user')) {
-        pushMarketNotification('Gagal Masuk Google', msg, 'alert');
+    },
+    [pushMarketNotification]
+  );
+
+  const handleSignInEmail = useCallback(
+    async (email: string, password: string) => {
+      const user = await signInWithEmail(email, password);
+      if (user) {
+        tycoonSound.playLevelUp();
+        pushMarketNotification(
+          'Berhasil Masuk Email!',
+          `Selamat datang kembali ${user.email || 'Tuan Tanah'}.`,
+          'reward'
+        );
       }
+    },
+    [pushMarketNotification]
+  );
+
+  const handleResendVerification = useCallback(async () => {
+    await resendVerificationEmail();
+  }, []);
+
+  const handleRefreshAuthUser = useCallback(async () => {
+    const u = await reloadCurrentUser();
+    setFirebaseUser(u ? ({ ...u } as User) : null);
+    if (u?.emailVerified) {
+      tycoonSound.playLevelUp();
+      const cur = stateRef.current;
+      const fc = cur.friendCode || deriveFriendCode(u.uid);
+      const nw = computeNetWorth(cur);
+      const pw = computePropertyWealth(cur);
+      await syncPlayerDirectoryToFirestore({
+        uid: u.uid,
+        playerId: cur.playerId,
+        friendCode: fc,
+        email: u.email,
+        name: cur.playerName,
+        avatarId: cur.avatarId,
+        frameId: cur.frameId,
+        netWorth: nw,
+        propertyWealth: pw,
+        isDeveloper: isDeveloperEmail(u.email),
+        level: computeLevelProgress(nw).level,
+        agentLevel: cur.agentLevel,
+        lat: cur.agentLat,
+        lng: cur.agentLng,
+        propertiesCount: cur.properties.length,
+        totalRentCollected: cur.totalRentCollected,
+        isOnline: cur.onlineMode,
+      });
+      await syncPrivateSaveToFirestore(u.uid, cur, fc);
+      pushMarketNotification(
+        'Email Terverifikasi!',
+        'Akun Anda kini aktif sepenuhnya di Global Chat & Pencarian Teman.',
+        'reward'
+      );
     }
   }, [pushMarketNotification]);
+
+  const handleSendGlobalChat = useCallback(
+    async (text: string): Promise<{ ok: boolean; error?: string }> => {
+      const s = stateRef.current;
+      return sendGlobalChatMessage({
+        senderId: s.playerId,
+        senderName: s.playerName,
+        senderAvatarId: s.avatarId,
+        senderFrameId: s.frameId,
+        isVip: isVipActive(s),
+        text,
+      });
+    },
+    []
+  );
+
+  const handleDeleteGlobalChat = useCallback((msgId: string) => {
+    void deleteGlobalChatMessage(msgId);
+  }, []);
 
   const handleSignOutGoogle = useCallback(async () => {
     try {
       await signOutFirebase();
       pushMarketNotification(
-        'Keluar dari Akun Google',
+        'Keluar dari Akun Cloud',
         'Progres permainan lokal tetap aman tersimpan di perangkat ini.',
         'market'
       );
@@ -3945,27 +4221,29 @@ export default function App() {
           dedup.set(k, p);
         }
       }
-      return Array.from(dedup.values()).sort((a, b) => b.netWorth - a.netWorth);
+      return Array.from(dedup.values()).sort(
+        (a, b) => getLeaderboardWealth(b) - getLeaderboardWealth(a)
+      );
     },
     [mergedOnlinePlayers]
   );
 
   const computePlayerRank = useCallback(
     (s: TycoonState): number => {
-      const myWorth = computeNetWorth(s);
+      const myPropWealth = computePropertyWealth(s);
       if (s.onlineMode && mergedOnlinePlayers.length > 0) {
         const others = mergedOnlinePlayers.filter((p) => p.id !== s.playerId);
         const merged = [
-          ...others.map((p) => ({ id: p.id, netWorth: p.netWorth })),
-          { id: s.playerId, netWorth: myWorth },
-        ].sort((a, b) => b.netWorth - a.netWorth);
+          ...others.map((p) => ({ id: p.id, wealth: getLeaderboardWealth(p) })),
+          { id: s.playerId, wealth: myPropWealth },
+        ].sort((a, b) => b.wealth - a.wealth);
         const idx = merged.findIndex((p) => p.id === s.playerId);
         return idx >= 0 ? idx + 1 : 100;
       }
       const merged = [
-        ...s.localRivals.map((r) => ({ id: r.id, netWorth: r.netWorth })),
-        { id: s.playerId, netWorth: myWorth },
-      ].sort((a, b) => b.netWorth - a.netWorth);
+        ...s.localRivals.map((r) => ({ id: r.id, wealth: getLeaderboardWealth(r) })),
+        { id: s.playerId, wealth: myPropWealth },
+      ].sort((a, b) => b.wealth - a.wealth);
       const idx = merged.findIndex((p) => p.id === s.playerId);
       return idx >= 0 ? idx + 1 : 100;
     },
@@ -3975,6 +4253,7 @@ export default function App() {
   const handleOpenSelfProfile = useCallback(() => {
     const s = stateRef.current;
     const netWorth = computeNetWorth(s);
+    const propertyWealth = computePropertyWealth(s);
     const { level } = computeLevelProgress(netWorth);
     const rank = computePlayerRank(s);
     const propValues = s.properties
@@ -3997,9 +4276,11 @@ export default function App() {
       rank,
       isSelf: true,
       isOnline: s.onlineMode,
+      isDeveloper: isDeveloperEmail(firebaseUser?.email),
       level,
       agentLevel: s.agentLevel,
       netWorth,
+      propertyWealth,
       cash: s.cash,
       coins: s.coins,
       diamonds: s.diamonds,
@@ -4013,17 +4294,20 @@ export default function App() {
       avgCheckinPerDay,
       avgCheckinIntervalMin,
       propertiesSummary: s.properties.map((p) => ({
+        placeId: p.placeId,
         name: p.name,
         category: p.category,
         percent: p.ownedPercent,
+        valuation: p.baseValuation,
         value: getPropertyStakeValue(p),
         isRare: p.isRare,
         isLegendary: p.isLegendary,
+        dailyCheckins: p.dailyCheckins,
       })),
       skills: s.skills,
       agentSkills: s.agentSkills,
     });
-  }, [computePlayerRank]);
+  }, [computePlayerRank, firebaseUser?.email]);
 
   const handleInspectOnlinePlayer = useCallback(
     (p: OnlinePlayerInfo) => {
@@ -4031,7 +4315,9 @@ export default function App() {
         handleOpenSelfProfile();
         return;
       }
-      const sorted = [...mergedOnlinePlayers].sort((a, b) => b.netWorth - a.netWorth);
+      const sorted = [...mergedOnlinePlayers].sort(
+        (a, b) => getLeaderboardWealth(b) - getLeaderboardWealth(a)
+      );
       const rankIdx = sorted.findIndex((x) => x.id === p.id);
       const summarySorted = [...(p.propertiesSummary ?? [])].sort((a, b) => b.value - a.value);
       const highest = summarySorted[0];
@@ -4046,9 +4332,11 @@ export default function App() {
         isSelf: false,
         isOnline: true,
         isBot: p.isBot,
+        isDeveloper: p.isDeveloper,
         level: p.level,
         agentLevel: p.agentLevel,
         netWorth: p.netWorth,
+        propertyWealth: getLeaderboardWealth(p),
         propertiesCount: p.propertiesCount ?? p.propertiesSummary?.length ?? 0,
         totalRentCollected: p.totalRentCollected ?? Math.round(p.netWorth * 0.08),
         highestPropertyName: highest?.name,
@@ -4081,7 +4369,9 @@ export default function App() {
         (r) => (bidderId && r.id === bidderId) || r.name === bidderName
       );
       if (localMatch) {
-        const sortedLocal = [...s.localRivals].sort((a, b) => b.netWorth - a.netWorth);
+        const sortedLocal = [...s.localRivals].sort(
+          (a, b) => getLeaderboardWealth(b) - getLeaderboardWealth(a)
+        );
         const rIdx = sortedLocal.findIndex((r) => r.id === localMatch.id);
         const summarySorted = [...(localMatch.propertiesSummary ?? [])].sort(
           (a, b) => b.value - a.value
@@ -4100,6 +4390,7 @@ export default function App() {
           level: localMatch.level,
           agentLevel: localMatch.agentLevel ?? 1,
           netWorth: localMatch.netWorth,
+          propertyWealth: getLeaderboardWealth(localMatch),
           propertiesCount: localMatch.propertiesCount ?? localMatch.propertiesSummary?.length ?? 1,
           totalRentCollected: localMatch.totalRentCollected ?? 0,
           highestPropertyName: highest?.name,
@@ -4368,20 +4659,125 @@ export default function App() {
     state.onlineMode && onlineFeed.length > 0 ? onlineFeed : state.localFeed;
   const currentRank = computePlayerRank(state);
 
+  const handleSelectOrBuyFrame = useCallback(
+    (frameId: FrameId) => {
+      const frame = FRAME_CATALOG.find((f) => f.id === frameId);
+      if (!frame) return;
+      const s = stateRef.current;
+      const lvl = computeLevelProgress(computeNetWorth(s)).level;
+      if (isFrameUnlocked(frame, s, lvl, currentRank)) {
+        handleSelectFrame(frameId);
+        tycoonSound.playBid();
+        pushMarketNotification('Bingkai Dipasang', `${frame.name} kini aktif di profilmu.`, 'market');
+        return;
+      }
+      const price = frame.diamondPrice ?? 0;
+      if (price <= 0 || s.diamonds < price) {
+        pushMarketNotification(
+          'Bingkai Terkunci',
+          price > 0
+            ? `Butuh ${price} Berlian untuk membuka ${frame.name}.`
+            : `Syarat buka: ${frame.unlockLabel}`,
+          'alert'
+        );
+        return;
+      }
+      tycoonSound.playLevelUp();
+      setState((prev) => {
+        if (prev.diamonds < price) return prev;
+        return {
+          ...prev,
+          diamonds: prev.diamonds - price,
+          frameId,
+          unlockedFrameIds: Array.from(new Set([...(prev.unlockedFrameIds ?? []), frameId])),
+          activities: appendActivity(prev.activities, {
+            type: 'reward',
+            title: `Toko · Buka ${frame.name}`,
+            detail: `Membuka & memasang bingkai dengan efek ${frame.effectLabel}.`,
+            diamondsDelta: -price,
+          }),
+        };
+      });
+      pushMarketNotification('Bingkai Baru Dibuka!', `${frame.name} telah dibuka dan dipasang.`, 'reward');
+    },
+    [currentRank, handleSelectFrame, pushMarketNotification]
+  );
+
+  const handleSelectOrBuyAvatar = useCallback(
+    (avatarId: string) => {
+      const av = AVATAR_CATALOG.find((a) => a.id === avatarId);
+      if (!av) return;
+      const s = stateRef.current;
+      if (isAvatarUnlocked(av, s, currentRank)) {
+        setState((prev) => ({ ...prev, avatarId }));
+        tycoonSound.playBid();
+        pushMarketNotification('Wajah 3D Dipasang', `Karakter ${av.label} kini aktif.`, 'market');
+        return;
+      }
+      const price = av.diamondPrice ?? 0;
+      if (price <= 0 || s.diamonds < price) {
+        pushMarketNotification(
+          'Wajah 3D Terkunci',
+          price > 0 ? `Butuh ${price} Berlian untuk membuka ${av.label}.` : av.unlockLabel,
+          'alert'
+        );
+        return;
+      }
+      tycoonSound.playLevelUp();
+      setState((prev) => {
+        if (prev.diamonds < price) return prev;
+        return {
+          ...prev,
+          diamonds: prev.diamonds - price,
+          avatarId,
+          unlockedAvatarIds: Array.from(new Set([...(prev.unlockedAvatarIds ?? []), avatarId])),
+          activities: appendActivity(prev.activities, {
+            type: 'reward',
+            title: `Toko · Buka Wajah 3D ${av.label}`,
+            detail: 'Karakter 3D baru langsung terpasang di profilmu.',
+            diamondsDelta: -price,
+          }),
+        };
+      });
+      pushMarketNotification('Wajah 3D Dibuka!', `${av.label} berhasil dibuka dan dipasang.`, 'reward');
+    },
+    [currentRank, pushMarketNotification]
+  );
+
   const useGoogleMapsProvider = Boolean(MAPS_API_KEY) && !quotaExceeded;
   const effectiveTotalOnlineCount = Math.max(totalOnlinePlayersCount, mergedOnlinePlayers.length);
 
   const appShell = (
     <>
-      <NeonParticleLayer touchEffectsEnabled={state.touchEffectsEnabled} />
+      <NeonParticleLayer
+        touchEffectsEnabled={state.touchEffectsEnabled}
+        disabled={state.batterySaverEnabled}
+      />
       {showLoadingScreen && <GameLoadingScreen onComplete={handleLoadingComplete} />}
-      {!showLoadingScreen && tutorialOpen && (
+      {!showLoadingScreen && authModalOpen && (
+        <AuthOnboardingModal
+          firebaseUser={firebaseUser}
+          defaultDisplayName={state.playerName}
+          onSignUpEmail={handleSignUpEmail}
+          onSignInEmail={handleSignInEmail}
+          onSignInGoogle={handleSignInGoogle}
+          onResendVerification={handleResendVerification}
+          onRefreshAuthUser={handleRefreshAuthUser}
+          onDismiss={handleDismissAuthModal}
+        />
+      )}
+      {!showLoadingScreen && !authModalOpen && tutorialOpen && (
         <TutorialModal onClose={handleCompleteTutorial} />
       )}
-      <div className="min-h-screen bg-[#07143A] text-slate-50 flex flex-col">
+      <div
+        className={`min-h-screen bg-[#07143A] text-slate-50 flex flex-col ${
+          state.batterySaverEnabled ? 'battery-saver' : ''
+        }`}
+      >
         <TycoonHeader
           state={state}
           wsConnected={wsConnected}
+          isDeveloper={isDeveloperEmail(firebaseUser?.email)}
           onToggleMusic={handleToggleMusic}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenSelfProfile={handleOpenSelfProfile}
@@ -4556,6 +4952,11 @@ export default function App() {
             <GlobalFeedView
               state={state}
               feedItems={activeFeedItems}
+              chatMessages={globalChatMessages}
+              firebaseUser={firebaseUser}
+              onSendChatMessage={handleSendGlobalChat}
+              onDeleteChatMessage={handleDeleteGlobalChat}
+              onOpenAuthModal={() => setAuthModalOpen(true)}
               onReact={handleReactFeed}
               onComment={handleCommentFeed}
               onInspectActor={handleInspectBidderName}
@@ -4575,10 +4976,14 @@ export default function App() {
           {activeTab === 'shop' && (
             <ShopView
               state={state}
+              currentRank={currentRank}
               onBuyShareCardPack={handleBuyShareCardPack}
               onExchangeDiamondDynamic={handleExchangeDiamondDynamic}
               onExchangeDiamondsForCoins={handleExchangeDiamondsForCoins}
               onHireLawyer={handleHireLawyer}
+              onBuyVipPack={handleBuyVipPack}
+              onSelectOrBuyFrame={handleSelectOrBuyFrame}
+              onSelectOrBuyAvatar={handleSelectOrBuyAvatar}
             />
           )}
 
@@ -4598,7 +5003,7 @@ export default function App() {
               seasonNumber={activeSeasonNumber}
               seasonEndsAt={activeSeasonEndsAt}
               firebaseUser={firebaseUser}
-              onSignInGoogle={() => void handleSignInGoogle()}
+              onOpenAuthModal={() => setAuthModalOpen(true)}
               onSearchGlobalPlayers={handleSearchGlobalPlayers}
               onInspectPlayer={setInspectedProfile}
             />
@@ -4627,6 +5032,7 @@ export default function App() {
         {inspectedProfile && (
           <PlayerProfileModal
             profile={inspectedProfile}
+            onGoToPortfolio={() => setActiveTab('portfolio')}
             onClose={() => setInspectedProfile(null)}
           />
         )}
@@ -4634,15 +5040,15 @@ export default function App() {
         {settingsOpen && (
           <SettingsModal
             state={state}
-            currentRank={currentRank}
             wsConnected={wsConnected}
             onlinePlayers={mergedOnlinePlayers}
             firebaseUser={firebaseUser}
-            onSignInGoogle={() => void handleSignInGoogle()}
+            onOpenAuthModal={() => setAuthModalOpen(true)}
             onSignOutGoogle={() => void handleSignOutGoogle()}
             onClose={() => setSettingsOpen(false)}
             onUpdateProfile={handleUpdateProfile}
-            onSelectFrame={handleSelectFrame}
+            onOpenShop={() => setActiveTab('shop')}
+            onShareGame={() => void handleShareGame()}
             onOpenTutorial={() => {
               setSettingsOpen(false);
               setTutorialOpen(true);
@@ -4650,6 +5056,7 @@ export default function App() {
             onToggleOnlineMode={handleToggleOnlineMode}
             onToggleMarketNotifications={handleToggleMarketNotifications}
             onToggleTouchEffects={handleToggleTouchEffects}
+            onToggleBatterySaver={handleToggleBatterySaver}
             onToggleMusic={handleToggleMusic}
             onToggleMute={handleToggleMute}
             onOpenResetConfirm={() => setResetConfirmOpen(true)}
